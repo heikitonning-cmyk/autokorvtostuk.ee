@@ -1,7 +1,8 @@
-type JobTime = { driver_employee_id:string; planned_time:string; planned_end_time:string }
+type JobTime = { driver_employee_id:string; planned_time:string; planned_end_time:string; customer_pricing?:{non_billable?:boolean} }
 export function driverDayWithTravel(jobs:JobTime[],driverId:string) {
   const assigned=jobs.filter(job=>job.driver_employee_id===driverId)
   if(!assigned.length) throw new Error('Määra juhile kõigepealt objekt.')
+  if(assigned.some(job=>job.customer_pricing?.non_billable)) throw new Error('Tühisõidu korral sisesta tegelik tööpäeva algus ja lõpp käsitsi.')
   const minute=(value:string)=>{
     if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) throw new Error('Täida juhi kõigi objektide algus ja lõpp.')
     const [h,m]=value.split(':').map(Number)

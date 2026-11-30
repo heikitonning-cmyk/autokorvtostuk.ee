@@ -16,7 +16,8 @@ export function JobCard({ job, href, driverPay }: { job: any; href: string; driv
       <div className="job-address"><strong>{job.address || 'Aadress määramata'}</strong></div>
       <div className="day-team-heading"><small>{duration!==null?hours(duration):''}</small>{job.estimated_total!=null&&<strong>{euros(Math.round(Number(job.estimated_total)*100))}</strong>}</div>
       <div className="job-meta">{job.description&&<span>{job.description}</span>}{(job.driver_name || (!job.dispatch_managed && job.operator?.name)) && <span>Juht: {job.driver_name || (!job.dispatch_managed && job.operator?.name)}{driverPay&&<> · päeva palk {euros(driverPay.cents)}{driverPay.running?' + lõpetamata tööaeg':''}</>}</span>}</div>
-      {invoice&&<div className="top-gap"><InvoiceBadge invoice={invoice} today={tallinnDate()}/></div>}
+      {job.customer_pricing?.non_billable&&<small>Tühisõit · arvet ei esitata</small>}
+      {!job.customer_pricing?.non_billable&&invoice&&<div className="top-gap"><InvoiceBadge invoice={invoice} today={tallinnDate()}/></div>}
     </Link>
   )
 }
