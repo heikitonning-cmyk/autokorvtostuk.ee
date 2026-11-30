@@ -202,16 +202,14 @@ export async function deleteJob(formData: FormData) {
 
   const { error } = await supabase.rpc('delete_job_with_sheet',{p_job_id:id,p_delete_sheet:formData.get('deleteSheet')==='on'})
   if (error) {
-    const reason=['delete-invoice','delete-sheet'].includes(error.message)?error.message:'delete-job'
+    const reason=['delete-invoice','delete-sheet'].includes(error.message)?error.message:error.code==='23514'?'delete-detail&message='+encodeURIComponent(error.message):'delete-job'
     redirect(`/manager/jobs/${id}?error=${reason}`)
   }
 
   const storagePaths = (photos ?? []).map((photo: any) => photo.storage_path).filter(Boolean)
   if (storagePaths.length) await supabase.storage.from('job-photos').remove(storagePaths)
 
-  revalidatePath('/manager')
-  revalidatePath('/manager/calendar')
-  revalidatePath('/manager/customers')
-  revalidatePath('/operator')
+  revalidatePath('/manager','layout')
+  revalidatePath('/operator','layout')
   redirect('/manager?deleted=1')
 }

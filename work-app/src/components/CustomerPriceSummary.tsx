@@ -1,6 +1,7 @@
 import { customerPrice } from '@/lib/customer-pricing'
 import { euros, hours } from '@/lib/payroll'
 export function CustomerPriceSummary({job}:{job:any}) {
+  if(job.customer_pricing?.non_billable) return <section className="detail-card stack"><h2>Tühisõit</h2><strong>Tellijale 0 € · arvet ei esitata</strong><p className="muted">Töölise tasu arvestatakse tema tööpäeva järgi.</p></section>
   if(!job.customer_pricing) return job.estimated_total==null?null:<section className="detail-card"><h2>Hind tellijale</h2><strong>{euros(Math.round(Number(job.estimated_total)*100))}</strong></section>
   const p=job.customer_pricing,result=customerPrice(p,job.planned_time??'',job.planned_end_time??'')
   const rows=[['Tõstuk'+(p.driver_rate===0?' koos juhiga':''),result.lift],['Juht',result.driver],['Juht teeb töö',result.operator],[`Abilised (${p.helper_count})`,result.helper],['Sõit',result.drive],['Transport',result.distance],['Hinnakorrektsioon',p.adjustment],['Miinimumtasu täitmine',result.calculated===null?0:result.minimumTopUp]] as [string,number][]

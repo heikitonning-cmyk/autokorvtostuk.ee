@@ -3,6 +3,7 @@ import { timeMinute } from './simple-dispatch.ts'
 
 /** Customer charges, in cents/minutes. Independent of employees' wage entries. */
 export type CustomerPricing = {
+  non_billable?:boolean
   version:1; lift_enabled:boolean; operator_work:boolean; helper_count:number
   lift_rate:number; driver_rate:number; operator_rate:number; helper_rate:number; minimum:number
   billed_minutes:number|null; operator_minutes:number|null; helper_minutes:number|null
@@ -55,6 +56,7 @@ export function validateCustomerPricing(p:CustomerPricing) {
   if(!Number.isFinite(p.km)||p.km<0||p.km>10000||Math.abs(p.km*100-Math.round(p.km*100))>1e-6) throw new Error('Kilometraaž peab olema 0–10 000 km, kuni kahe komakohaga.')
 }
 export function customerPrice(p:CustomerPricing,start:string,end:string) {
+  if(p.non_billable===true) return {actualMinutes:null,minutes:null,lift:0,driver:0,operator:0,helper:0,drive:0,distance:0,minimumTopUp:0,calculated:0,total:0}
   validateCustomerPricing(p)
   const actualMinutes=appointmentMinutes(start,end),minutes=p.billed_minutes??actualMinutes
   const amount=(m:number|null,rate:number,count=1)=>Math.round((m??0)*rate*count/60)

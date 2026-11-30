@@ -3,9 +3,10 @@ import { readAllPages } from '@/lib/pagination'
 import type { TrackedInvoice,InvoiceWithJob } from '@/lib/invoices'
 export async function getInvoices():Promise<InvoiceWithJob[]> {
   const db=await createClient()
-  return await readAllPages<any>((a,b)=>db.from('job_invoices')
-    .select('*,job:jobs(id,address,object_name,planned_date,estimated_total,website_booking_details,customer:customers(name))')
-    .order('due_on',{ascending:true,nullsFirst:false}).order('job_id').range(a,b)) as InvoiceWithJob[]
+  const invoices=await readAllPages<any>((a,b)=>db.from('job_invoices')
+    .select('*,job:jobs(id,customer_pricing,address,object_name,planned_date,estimated_total,website_booking_details,customer:customers(name))')
+    .order('due_on',{ascending:true,nullsFirst:false}).order('job_id').range(a,b))
+  return invoices.filter(i=>!i.job?.customer_pricing?.non_billable) as InvoiceWithJob[]
 }
 export async function getInvoice(jobId:string):Promise<TrackedInvoice|null> {
   const db=await createClient()
