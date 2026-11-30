@@ -23,7 +23,7 @@ test('no-charge visits, moving and deleting one appointment preserve payroll',as
  const save=async(date:string,jobs:any[])=>db.query('select save_dated_work_day($1,$2,$2,$3,$4,$5,$6)',[randomUUID(),date,JSON.stringify(await expected(date)),JSON.stringify(day),JSON.stringify(jobs),JSON.stringify([{id:a}])])
  const version=async(id:string)=>(await db.query<any>('select updated_at::text v from jobs where id=$1',[id])).rows[0].v
  await save('2026-11-30',[job(one),{...job(two),planned_time:'12:00',planned_end_time:'12:00',customer_pricing:{...pricing,non_billable:true}}])
- const wages=(await db.query('select * from payroll_entries order by id')).rows
+ const wages=(await db.query<{paid_minutes:number}>('select * from payroll_entries order by id')).rows
  assert.equal(Number((await db.query<any>('select estimated_total from jobs where id=$1',[two])).rows[0].estimated_total),0)
  assert.equal(customerPrice({...pricing,non_billable:true},'12:00','12:00').total,0)
  assert.equal(wages[0].paid_minutes,120)
