@@ -5,9 +5,9 @@ import { DeliverySheetForm } from './DeliverySheetForm'
 import type { SheetJob, SavedSheet } from '@/lib/delivery-sheet'
 
 export async function JobDeliverySheet({job,manager=false}:{job:SheetJob&{status?:string;continuation_root_id?:string|null};manager?:boolean}) {
-  if(job.customer_pricing?.non_billable) return null
   const supabase=await createClient()
   const {rootId,jobs}=await getJobSeries(job)
+  if(jobs.length&&jobs.every(j=>j.customer_pricing?.non_billable)) return null
   const {data,error}=await supabase.from('job_delivery_sheets').select('*').eq('job_id',rootId).maybeSingle()
   if(error) return <section className="detail-card"><h2>Saateleht</h2><p>Saatelehe laadimine ebaõnnestus. Palun värskenda lehte.</p></section>
   if(job.status==='tuhistatud'&&!data) return null

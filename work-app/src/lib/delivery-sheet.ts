@@ -20,10 +20,11 @@ export function validateSheetInput(value:unknown):SheetInput {
   return {date:v.date,start:v.start,end:v.end,nextDay:v.nextDay,transport:v.transport,km:v.transport==='km'?v.km:0,operatorWork:v.operatorWork,customer:v.customer.trim(),billingAddress:v.billingAddress.trim(),contact:v.contact.trim(),email:v.email.trim(),signer:v.signer.trim()}
 }
 export function deliverySnapshot(job:SheetJob,settings:PriceSettings,raw:unknown) {
-  const input=validateSheetInput(raw)
+  const noCharge=job.customer_pricing?.non_billable===true
+  const input=validateSheetInput(noCharge?{...(raw as SheetInput),start:'00:00',end:'00:00',nextDay:false,transport:'city',km:0,operatorWork:false}:raw)
   const minute=(s:string)=>Number(s.slice(0,2))*60+Number(s.slice(3))
   const minutes=minute(input.end)-minute(input.start)+(input.nextDay?1440:0)
-  if(minutes<=0||minutes>1440) throw new Error('Töö lõpp peab olema pärast algust (kuni 24 tundi).')
+  if(!noCharge&&(minutes<=0||minutes>1440)) throw new Error('Töö lõpp peab olema pärast algust (kuni 24 tundi).')
   const p=initialCustomerPricing(job,settings)
   p.billed_minutes=minutes;p.operator_minutes=minutes;p.helper_minutes=minutes
   p.operator_work=input.operatorWork
@@ -32,7 +33,7 @@ export function deliverySnapshot(job:SheetJob,settings:PriceSettings,raw:unknown
   p.km=input.transport==='km'?input.km:0;p.km_rate=100
   const result=customerPrice(p,input.start,input.end)
   const rows:{label:string;unit:string;quantity:number;rate:number;amount:number}[]=[]
-  const add=(label:string,unit:string,quantity:number,rate:number,amount:number)=>{if(amount) rows.push({label,unit,quantity,rate,amount})}
+  const add=(label:string,unit:string,quantity:number,rate:number,amount:number)=>{if(amount&&!noCharge) rows.push({label,unit,quantity,rate,amount})}
   add('Objektile ja tagasisõit',input.transport==='city'?'kmpl':'km',input.transport==='city'?1:input.km,input.transport==='city'?4500:100,result.drive+result.distance)
   add('Tõstukitööd','h',minutes/60,p.lift_rate,result.lift)
   add('Juht','h',minutes/60,p.driver_rate,result.driver)

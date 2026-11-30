@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {randomUUID} from 'node:crypto'
+import {deliverySnapshot} from '../src/lib/delivery-sheet.ts'
 import {dayFixture} from './day-fixture.ts'
 import {defaultCustomerPricing,customerPrice} from '../src/lib/customer-pricing.ts'
 test('no-charge visits, moving and deleting one appointment preserve payroll',async t=>{
@@ -60,4 +61,10 @@ test('no-charge visits, moving and deleting one appointment preserve payroll',as
  await login(operator)
  await assert.rejects(db.query('select move_single_job($1,$2,$3)',[two,await version(two),'2026-12-02']),/õigus/)
  await assert.rejects(db.query('select delete_job_with_sheet($1,false)',[two]),/juhataja/)
+})
+
+test('no-charge day in a shared sheet has zero time and zero rows even with prior agreed price',()=>{
+ const settings={hourlyRate:45,minimumOrder:90,driveHourlyRate:45,kmRate:1,helperHourlyRate:35}
+ const snapshot=deliverySnapshot({id:'test',customer_pricing:{...defaultCustomerPricing(settings),non_billable:true,agreed_total:16500,adjustment:500}},settings,{date:'2026-11-30',start:'',end:'',customer:'Test',signer:'Test',billingAddress:'',contact:'',email:''})
+ assert.equal(snapshot.minutes,0);assert.equal(snapshot.total,0);assert.deepEqual(snapshot.rows,[])
 })
