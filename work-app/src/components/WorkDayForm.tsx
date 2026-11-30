@@ -96,8 +96,11 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
             updateJob(j.id,{driver_employee_id:id})
           }}><option value="">Määran hiljem</option>{employees.filter(e=>e.active||workers.some(w=>w.id===e.id)).map(e=><option key={e.id} value={e.id}>{e.name}</option>)}{workers.filter(w=>w.is_new).map(w=><option key={w.id} value={w.id}>{workerName(w)}</option>)}</select></label>
           <div style={{gridColumn:'1 / -1'}} className="stack">
-            <label className="check-row"><input type="checkbox" checked={j.customer_pricing.non_billable===true} onChange={e=>updateJob(j.id,{customer_pricing:{...j.customer_pricing,non_billable:e.target.checked}})}/>Tühisõit – tellijale arvet ei esitata</label>
-            {j.customer_pricing.non_billable&&<small className="muted">Tellijale 0 €. Töölise tasu arvestatakse ülal olevast tööpäevast.</small>}
+            <label className="check-row"><input type="checkbox" checked={j.customer_pricing.non_billable===true} onChange={e=>updateJob(j.id,{customer_pricing:{...j.customer_pricing,non_billable:e.target.checked}})}/>Tööd teha ei saanud / takistus</label>
+            {j.customer_pricing.non_billable&&<>
+              <small className="muted">Tellijale 0 €. Töölise tasu arvestatakse ülal olevast tööpäevast.</small>
+              <label>Takistuse põhjus<textarea aria-label={`Objekt ${index+1} takistuse põhjus`} rows={2} maxLength={2000} placeholder="Näiteks ligipääs puudus või ilm takistas tööd" value={j.description} onChange={e=>updateJob(j.id,{description:e.target.value})}/></label>
+            </>}
             {data.jobs.some(old=>old.id===j.id)&&<Link className="button secondary" href={`/manager/jobs/${j.id}/manage`}>Tõsta teisele päevale / kustuta</Link>}<small className="muted">Enne teisele lehele minekut salvesta päeva muudatused.</small>
           </div>
         </div>)}</div>
@@ -122,7 +125,7 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
           <SavedAddress sites={sites} onChoose={s=>updateJob(j.id,{address:s.address||s.name,site_id:s.id})}/>
           <p className="muted">Tellija aeg: {j.planned_time||'—'}–{j.planned_end_time||'—'} · Juht: {workers.find(w=>w.id===j.driver_employee_id)?workerName(workers.find(w=>w.id===j.driver_employee_id)!):'määramata'} · <a href="#day-times">Muuda päeva ajakavas ↑</a></p>
           <label>Tellija telefon<input type="tel" maxLength={50} value={j.contact_phone} onChange={e=>updateJob(j.id,{contact_phone:e.target.value})}/></label>
-          {j.customer_pricing.non_billable?<p className="alert success">Tühisõit · tellijale 0 € · arvet ei esitata</p>:<CustomerPriceFields value={j.customer_pricing} start={j.planned_time} end={j.planned_end_time} onChange={value=>updateJob(j.id,{customer_pricing:value})}/>}
+          {j.customer_pricing.non_billable?<p className="alert success">Tööd teha ei saanud · tellijale 0 € · arvet ei esitata</p>:<CustomerPriceFields value={j.customer_pricing} start={j.planned_time} end={j.planned_end_time} onChange={value=>updateJob(j.id,{customer_pricing:value})}/>}
           <label>Töö kirjeldus<textarea rows={2} maxLength={2000} value={j.description} onChange={e=>updateJob(j.id,{description:e.target.value})}/></label>
         </div></details>)}
       </section>
