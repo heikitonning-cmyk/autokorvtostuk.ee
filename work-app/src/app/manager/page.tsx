@@ -1,3 +1,4 @@
+import { jobWithActualTime } from '@/lib/actual-work-time'
 import Link from 'next/link'
 import { JobCard } from '@/components/JobCard'
 import { getManagerJobs } from '@/lib/queries'
@@ -7,7 +8,7 @@ import { tallinnDate } from '@/lib/payroll'
 
 export default async function ManagerPage({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}) {
   await requireUser('manager')
-  const jobs=await getManagerJobs(),query=await searchParams,today=tallinnDate()
+  const jobs=(await getManagerJobs()).map(jobWithActualTime).sort((a:any,b:any)=>String(a.planned_time??'').localeCompare(String(b.planned_time??''))),query=await searchParams,today=tallinnDate()
   const view=query.view==='history'?'history':query.view==='all'?'all':'active'
   const visible=jobs.filter((j:any)=>view==='all'||(j.status!=='tuhistatud'&&(view==='history'?j.planned_date&&j.planned_date<today:!j.planned_date||j.planned_date>=today)))
   const dates=[...new Set(visible.map((j:any)=>j.planned_date as string|null))].sort((a,b)=>!a?1:!b?-1:view==='history'?b.localeCompare(a):a.localeCompare(b))

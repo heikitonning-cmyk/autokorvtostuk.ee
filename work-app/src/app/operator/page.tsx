@@ -1,3 +1,4 @@
+import { jobWithActualTime } from '@/lib/actual-work-time'
 import Link from 'next/link'
 import { requireView } from '@/lib/session'
 import { getSharedLiftCalendar } from '@/lib/queries'
@@ -19,6 +20,7 @@ function longDate(date: string) {
 function PlanJobCard({ job }: { job: any }) {
   return <div className="job-card">
     <Link href={`/operator/jobs/${job.id}`} className="stack" style={{color:"inherit",textDecoration:"none"}} aria-label={`Ava töö: ${job.address || "Aadress määramata"}`}><div className="job-card-top"><strong>{operatorJobTime(job)}</strong><StatusBadge status={job.status as JobStatus} /></div>
+    {job.actual_work_time&&<small className="muted">Tegelik aeg · saatelehe järgi{job.actual_work_time.nextDay?' · lõpp järgmisel päeval':''}</small>}
     <div className="job-address"><strong>{job.address || 'Aadress määramata'}</strong></div>
     <p>Juht: <strong>{job.driver_name || (!job.dispatch_managed && job.operator?.name) || 'määramata'}</strong></p>
     {job.description && <p className="simple-job-description">{job.description}</p>}</Link>
@@ -38,7 +40,7 @@ export default async function OperatorPage({ searchParams }: { searchParams: Pro
   const view = params.view === 'history' ? 'history' : 'active'
 
   const today = tallinnDate()
-  const filteredJobs = operatorPlanJobs(jobs, view, today)
+  const filteredJobs = operatorPlanJobs(jobs.map(jobWithActualTime), view, today)
   const visibleJobs = filteredJobs.filter(job => operatorJobDate(job))
 
   const groups = new Map<string, any[]>()
