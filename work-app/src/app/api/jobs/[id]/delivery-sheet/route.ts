@@ -27,6 +27,9 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
     const {data:saved,error:saveError}=await supabase.from('job_delivery_sheets').insert({job_id:rootId,snapshot,signature,created_by:user.id}).select('*').single()
     if(saveError) return NextResponse.json({error:saveError.code==='23514'?saveError.message:saveError.code==='23505'?'Selle töö saateleht on juba allkirjastatud. Värskenda lehte.':'Saatelehte ei õnnestunud salvestada. Allkiri on alles; proovi uuesti.'},{status:saveError.code==='23505'?409:500})
     for(const day of jobs) {revalidatePath(`/manager/jobs/${day.id}`);revalidatePath(`/operator/jobs/${day.id}`)}
+    revalidatePath('/manager')
+    revalidatePath('/operator')
+    revalidatePath('/manager/time/days','layout')
     return NextResponse.json({saved},{headers:{'Cache-Control':'no-store'}})
   } catch(error) {return NextResponse.json({error:error instanceof Error?error.message:'Kontrolli saatelehe andmeid.'},{status:400})}
 }

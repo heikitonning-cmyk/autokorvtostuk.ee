@@ -1,3 +1,4 @@
+import { jobWithActualTime } from '@/lib/actual-work-time'
 import Link from 'next/link'
 import { StatusBadge } from './StatusBadge'
 import type { JobStatus } from '@/lib/domain'
@@ -6,6 +7,7 @@ import { JobContactActions } from './JobContactActions'
 import { jobPhoneHref } from '@/lib/job-contact'
 
 export function OperatorJobCard({ job, hero = false, mode = 'mine' }: { job: any; hero?: boolean; mode?: 'free' | 'mine' }) {
+  job=jobWithActualTime(job)
   const schedule = formatPlannedSchedule(job.start_planned, job.planned_date, job.planned_time, job.planned_end_time)
   const waze = job.address ? `https://www.waze.com/ul?q=${encodeURIComponent(job.address)}&navigate=yes` : null
 

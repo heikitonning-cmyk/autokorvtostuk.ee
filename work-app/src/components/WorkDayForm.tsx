@@ -40,6 +40,7 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
   const [shared,setShared]=useState(initialSchedule.day),[workerDrafts,setWorkers]=useState(initialSchedule.workers)
   const blank=(id:string):JobDraft=>({id,payer_name:'',address:'',planned_time:'',planned_end_time:'',contact_phone:'',description:'',driver_employee_id:'',site_id:'',customer_pricing:defaultCustomerPricing(pricing)})
   const [jobs,setJobs]=useState<JobDraft[]>(()=>[...data.jobs.map(j=>({id:j.id,payer_name:j.payer_name??'',address:j.address??'',planned_time:j.planned_time?.slice(0,5)??'',planned_end_time:j.planned_end_time?.slice(0,5)??'',contact_phone:j.contact_phone??'',description:j.description??'',driver_employee_id:j.driver_employee_id??'',site_id:j.site_id??'',customer_pricing:initialCustomerPricing(j,pricing)})),...(newJobId?[continuation?{...blank(newJobId),...continuation.job,id:newJobId,payer_name:continuation.job.payer_name??'',address:continuation.job.address??'',planned_time:continuation.job.planned_time?.slice(0,5)??'',planned_end_time:continuation.job.planned_end_time?.slice(0,5)??'',contact_phone:continuation.job.contact_phone??'',description:continuation.job.description??'',driver_employee_id:continuation.job.driver_employee_id??'',site_id:continuation.job.site_id??'',customer_pricing:{...initialCustomerPricing(continuation.job,pricing),billed_minutes:null,operator_minutes:null,helper_minutes:null}}:blank(newJobId)]:[])])
+  const actualTimes=new Map(data.jobs.map(j=>[j.id,j.actual_work_time]))
   const workers=workerDrafts
   const [localError,setLocalError]=useState('')
   const [draftRequest]=useState(requestId)
@@ -55,7 +56,7 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
   const applyDriverTravel=(worker:WorkerDraft)=>{
     setLocalError('')
     try {
-      const travel=driverDayWithTravel(jobs,worker.id)
+      const travel=driverDayWithTravel(jobs.map(j=>{const t=actualTimes.get(j.id);return t?{...j,planned_time:t.start,planned_end_time:t.end}:j}),worker.id)
       const value={...(worker.override?worker:shared),...travel}
       if(workers.length===1) {
         setShared(value)
@@ -88,8 +89,9 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
         <div className="day-team-heading"><h3>Objektide ajad tellijale</h3><button type="button" className="button secondary" onClick={()=>setJobs(list=>[...list,blank(crypto.randomUUID())])}>+ Lisa objekt</button></div>
         <div className="day-time-list">{jobs.map((j,index)=><div className="day-time-object" key={j.id}>
           <a href={`#job-${j.id}`} className="day-time-address">{index+1}. {j.address||'Uus objekt — täida aadress allpool'}</a>
-          <label>Tellijale algus<input disabled={j.customer_pricing.non_billable===true} aria-label={`Objekt ${index+1} tellija algus`} type="time" value={j.planned_time} onChange={e=>updateJob(j.id,{planned_time:e.target.value})}/></label>
-          <label>Tellijale lõpp<input disabled={j.customer_pricing.non_billable===true} aria-label={`Objekt ${index+1} tellija lõpp`} type="time" value={j.planned_end_time} onChange={e=>updateJob(j.id,{planned_end_time:e.target.value})}/></label>
+          {actualTimes.get(j.id)&&<strong style={{gridColumn:'1 / -1'}}>Tegelik aeg · saatelehe järgi: {actualTimes.get(j.id)!.start}–{actualTimes.get(j.id)!.end}{actualTimes.get(j.id)!.nextDay?' · lõpp järgmisel päeval':''}</strong>}
+          <label>{actualTimes.get(j.id)?'Planeeritud algus':'Tellijale algus'}<input disabled={j.customer_pricing.non_billable===true} aria-label={`Objekt ${index+1} tellija algus`} type="time" value={j.planned_time} onChange={e=>updateJob(j.id,{planned_time:e.target.value})}/></label>
+          <label>{actualTimes.get(j.id)?'Planeeritud lõpp':'Tellijale lõpp'}<input disabled={j.customer_pricing.non_billable===true} aria-label={`Objekt ${index+1} tellija lõpp`} type="time" value={j.planned_end_time} onChange={e=>updateJob(j.id,{planned_end_time:e.target.value})}/></label>
           <label className="day-time-driver">Juht<select aria-label={`Objekt ${index+1} juht`} value={j.driver_employee_id} onChange={e=>{
             const id=e.target.value
             if(id)setWorkers(list=>list.some(w=>w.id===id)?list:[...list,{id,...shared,override:false}])
