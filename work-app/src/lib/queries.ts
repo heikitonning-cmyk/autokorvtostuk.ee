@@ -1,3 +1,4 @@
+import { attachActualWorkTimes } from '@/lib/actual-work-time-queries'
 import { createClient } from '@/lib/supabase/server'
 import type { PriceSettings } from '@/lib/domain'
 import { readAllPages } from '@/lib/pagination'
@@ -54,7 +55,7 @@ export async function getBaseLocation() {
 export async function getManagerJobs() {
   const supabase = await createClient()
   const select = '*, photo_stats:job_photos(count), invoice:job_invoices(status,due_on), customer:customers(id,name,phone,email), site:customer_sites!jobs_site_id_fkey(id,customer_id,name,address,city,county,requires_lift,service_notes), work_type:work_types(id,name), operator:users!jobs_operator_id_fkey(id,name)'
-  return readAllPages((from, to) => supabase
+  const jobs = await readAllPages((from, to) => supabase
     .from('jobs')
     .select(select)
     .order('planned_date', { ascending: true, nullsFirst: false })
@@ -62,6 +63,7 @@ export async function getManagerJobs() {
     .order('created_at', { ascending: false })
     .order('id', { ascending: true })
     .range(from, to))
+  return attachActualWorkTimes(supabase,jobs as any[])
 }
 
 export async function getCustomerSites() {
@@ -134,7 +136,7 @@ export async function getJobDetail(id: string) {
     .single()
   if (error) throw error
   if (data) data.job_photos = await signJobPhotos(supabase, data.job_photos ?? [])
-  return attachStopPhotos(data)
+  return (await attachActualWorkTimes(supabase,[attachStopPhotos(data)]))[0]
 }
 
 export async function getWorkerJobs(userId: string) {
@@ -160,7 +162,7 @@ export async function getWorkerJobs(userId: string) {
   ])
   if (free.error) throw free.error
   if (mine.error) throw mine.error
-  return { freeJobs: free.data ?? [], mineJobs: mine.data ?? [] }
+  return { freeJobs: await attachActualWorkTimes(supabase,free.data ?? []), mineJobs: await attachActualWorkTimes(supabase,mine.data ?? []) }
 }
 
 export async function getSharedLiftCalendar(includeHistory = false) {
@@ -169,20 +171,25 @@ export async function getSharedLiftCalendar(includeHistory = false) {
     const { data: claims, error: authError } = await supabase.auth.getClaims()
     if (authError || !claims?.claims?.sub) throw new Error('Sisselogimine on vajalik.')
     const data = await readAllPages((from, to) => supabase.from('jobs')
-      .select('id,object_name,address,description,status,planned_date,planned_time,planned_end_time,start_planned,end_planned,completed_at,operator_id,driver_employee_id,driver_name,dispatch_managed,contact_phone,website_booking_details,operator:users!jobs_operator_id_fkey(name),customer:customers(name,phone),work_type:work_types(name)')
+      .select('id,continuation_root_id,object_name,address,description,status,planned_date,planned_time,planned_end_time,start_planned,end_planned,completed_at,operator_id,driver_employee_id,driver_name,dispatch_managed,contact_phone,website_booking_details,operator:users!jobs_operator_id_fkey(name),customer:customers(name,phone),work_type:work_types(name)')
       .neq('status', 'tuhistatud')
       .order('planned_date', { ascending: true, nullsFirst: false })
       .order('planned_time', { ascending: true, nullsFirst: false })
       .order('id', { ascending: true })
       .range(from, to))
-    return data.map((job: any) => ({ ...job,
+    return (await attachActualWorkTimes(supabase,data as any[])).map((job: any) => ({ ...job,
       customer_name: job.customer?.name ?? null, work_type_name: job.work_type?.name ?? null,
       is_free: job.operator_id === null, is_mine: job.operator_id === claims.claims.sub,
     }))
   }
   const { data, error } = await supabase.rpc('shared_lift_calendar')
   if (error) throw error
-  return data ?? []
+  const ids=(data??[]).map((j:any)=>j.id)
+  if(!ids.length) return []
+  const {data:roots,error:rootError}=await supabase.from('jobs').select('id,continuation_root_id').in('id',ids)
+  if(rootError) throw rootError
+  const rootMap=new Map((roots??[]).map(j=>[j.id,j.continuation_root_id]))
+  return attachActualWorkTimes(supabase,(data??[]).map((j:any)=>({...j,continuation_root_id:rootMap.get(j.id)})))
 }
 
 export async function getOperatorTodayJobs(operatorId: string) {
@@ -214,7 +221,7 @@ export async function getOperatorTodayJobs(operatorId: string) {
   ])
   if (scheduled.error) throw scheduled.error
   if (dateOnly.error) throw dateOnly.error
-  return [...(scheduled.data ?? []), ...(dateOnly.data ?? [])]
+  return attachActualWorkTimes(supabase,[...(scheduled.data ?? []), ...(dateOnly.data ?? [])])
 }
 
 export async function getOperatorJob(id: string) {
@@ -226,7 +233,7 @@ export async function getOperatorJob(id: string) {
     .single()
   if (error) throw error
   if (data) data.job_photos = await signJobPhotos(supabase, data.job_photos ?? [])
-  return attachStopPhotos(data)
+  return (await attachActualWorkTimes(supabase,[attachStopPhotos(data)]))[0]
 }
 
 export async function getCustomers() {
