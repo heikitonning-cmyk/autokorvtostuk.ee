@@ -5,6 +5,7 @@ import type { DayJob } from '@/lib/work-days'
 import { driverDayWithTravel } from '@/lib/driver-travel'
 import { payrollRateForDate } from '@/lib/payroll-rates'
 import type { PriceSettings } from '@/lib/domain'
+import { CustomerPriceSummary } from '@/components/CustomerPriceSummary'
 import { CustomerPriceFields } from '@/components/CustomerPriceFields'
 import { customerPrice, defaultCustomerPricing, initialCustomerPricing, type CustomerPricing } from '@/lib/customer-pricing'
 import { startTransition, useActionState, useState } from 'react'
@@ -89,15 +90,15 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
         <div className="day-team-heading"><h3>Objektide ajad tellijale</h3><button type="button" className="button secondary" onClick={()=>setJobs(list=>[...list,blank(crypto.randomUUID())])}>+ Lisa objekt</button></div>
         <div className="day-time-list">{jobs.map((j,index)=><div className="day-time-object" key={j.id}>
           <a href={`#job-${j.id}`} className="day-time-address">{index+1}. {j.address||'Uus objekt — täida aadress allpool'}</a>
-          {actualTimes.get(j.id)&&<strong style={{gridColumn:'1 / -1'}}>Tegelik aeg · saatelehe järgi: {actualTimes.get(j.id)!.start}–{actualTimes.get(j.id)!.end}{actualTimes.get(j.id)!.nextDay?' · lõpp järgmisel päeval':''}</strong>}
-          <label>{actualTimes.get(j.id)?'Planeeritud algus':'Tellijale algus'}<input disabled={j.customer_pricing.non_billable===true} aria-label={`Objekt ${index+1} tellija algus`} type="time" value={j.planned_time} onChange={e=>updateJob(j.id,{planned_time:e.target.value})}/></label>
-          <label>{actualTimes.get(j.id)?'Planeeritud lõpp':'Tellijale lõpp'}<input disabled={j.customer_pricing.non_billable===true} aria-label={`Objekt ${index+1} tellija lõpp`} type="time" value={j.planned_end_time} onChange={e=>updateJob(j.id,{planned_end_time:e.target.value})}/></label>
+          <label>Tellijale algus<input readOnly={!!actualTimes.get(j.id)} disabled={j.customer_pricing.non_billable===true} aria-label={`Objekt ${index+1} tellija algus`} type="time" value={actualTimes.get(j.id)?.start??j.planned_time} onChange={e=>updateJob(j.id,{planned_time:e.target.value})}/></label>
+          <label>Tellijale lõpp<input readOnly={!!actualTimes.get(j.id)} disabled={j.customer_pricing.non_billable===true} aria-label={`Objekt ${index+1} tellija lõpp`} type="time" value={actualTimes.get(j.id)?.end??j.planned_end_time} onChange={e=>updateJob(j.id,{planned_end_time:e.target.value})}/></label>
           <label className="day-time-driver">Juht<select aria-label={`Objekt ${index+1} juht`} value={j.driver_employee_id} onChange={e=>{
             const id=e.target.value
             if(id)setWorkers(list=>list.some(w=>w.id===id)?list:[...list,{id,...shared,override:false}])
             updateJob(j.id,{driver_employee_id:id})
           }}><option value="">Määran hiljem</option>{employees.filter(e=>e.active||workers.some(w=>w.id===e.id)).map(e=><option key={e.id} value={e.id}>{e.name}</option>)}{workers.filter(w=>w.is_new).map(w=><option key={w.id} value={w.id}>{workerName(w)}</option>)}</select></label>
           <div style={{gridColumn:'1 / -1'}} className="stack">
+            {actualTimes.get(j.id)&&<small className="muted">Saatelehel kinnitatud{actualTimes.get(j.id)!.nextDay?' · lõpp järgmisel päeval':''}</small>}
             <label className="check-row"><input type="checkbox" checked={j.customer_pricing.non_billable===true} onChange={e=>updateJob(j.id,{customer_pricing:{...j.customer_pricing,non_billable:e.target.checked}})}/>Tööd teha ei saanud / takistus</label>
             {j.customer_pricing.non_billable&&<>
               <small className="muted">Tellijale 0 €. Töölise tasu arvestatakse ülal olevast tööpäevast.</small>
@@ -125,9 +126,9 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
           <label>Aadress<input required maxLength={500} value={j.address} placeholder="Tänav, maja, linn" onChange={e=>updateJob(j.id,{address:e.target.value,site_id:''})}/></label>
           <label>Arve saaja / maksja (vabatahtlik)<input maxLength={200} value={j.payer_name} placeholder="Ettevõtte või inimese nimi" onChange={e=>updateJob(j.id,{payer_name:e.target.value})}/></label>
           <SavedAddress sites={sites} onChoose={s=>updateJob(j.id,{address:s.address||s.name,site_id:s.id})}/>
-          <p className="muted">Tellija aeg: {j.planned_time||'—'}–{j.planned_end_time||'—'} · Juht: {workers.find(w=>w.id===j.driver_employee_id)?workerName(workers.find(w=>w.id===j.driver_employee_id)!):'määramata'} · <a href="#day-times">Muuda päeva ajakavas ↑</a></p>
+          <p className="muted">Tellija aeg: {actualTimes.get(j.id)?.start||j.planned_time||'—'}–{actualTimes.get(j.id)?.end||j.planned_end_time||'—'} · Juht: {workers.find(w=>w.id===j.driver_employee_id)?workerName(workers.find(w=>w.id===j.driver_employee_id)!):'määramata'} · <a href="#day-times">{actualTimes.get(j.id)?'Vaata päeva ajakavas ↑':'Muuda päeva ajakavas ↑'}</a></p>
           <label>Tellija telefon<input type="tel" maxLength={50} value={j.contact_phone} onChange={e=>updateJob(j.id,{contact_phone:e.target.value})}/></label>
-          {j.customer_pricing.non_billable?<p className="alert success">Tööd teha ei saanud · tellijale 0 € · arvet ei esitata</p>:<CustomerPriceFields value={j.customer_pricing} start={j.planned_time} end={j.planned_end_time} onChange={value=>updateJob(j.id,{customer_pricing:value})}/>}
+          {actualTimes.get(j.id)?<CustomerPriceSummary job={{...j,actual_work_time:actualTimes.get(j.id)}}/>:j.customer_pricing.non_billable?<p className="alert success">Tööd teha ei saanud · tellijale 0 € · arvet ei esitata</p>:<CustomerPriceFields value={j.customer_pricing} start={j.planned_time} end={j.planned_end_time} onChange={value=>updateJob(j.id,{customer_pricing:value})}/>}
           <label>Töö kirjeldus<textarea rows={2} maxLength={2000} value={j.description} onChange={e=>updateJob(j.id,{description:e.target.value})}/></label>
         </div></details>)}
       </section>
