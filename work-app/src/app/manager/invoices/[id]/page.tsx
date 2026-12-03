@@ -19,11 +19,12 @@ export default async function InvoicePage({params}:{params:Promise<{id:string}>}
   const supabase=await createClient()
   const {data:sheet,error:sheetError}=await supabase.from('job_delivery_sheets').select('sheet_number,snapshot').eq('job_id',id).maybeSingle()
   if(sheetError) throw sheetError
+  const workTotal=sheet?.snapshot?.total??job.actual_work_time?.totalCents??(job.estimated_total==null?null:Math.round(Number(job.estimated_total)*100))
   const today=tallinnDate()
   return <div className="page narrow invoice-page stack-lg"><Link href="/manager/invoices" className="back-link">Arvete juurde</Link>
     <div className="page-title-row"><h1>{invoice.invoice_number?`Arve ${invoice.invoice_number}`:'Arve jälgimine'}</h1><InvoiceBadge invoice={invoice} today={today}/></div>
     <section className="detail-card stack"><h2>{invoiceCustomer({...invoice,job} as InvoiceWithJob)}</h2><p>{job.address||job.object_name||'Aadress määramata'}</p>
-      <p>Töö kuupäev {invoiceDate(job.planned_date)} · Töö hind {job.estimated_total==null?'määramata':euros(Math.round(Number(job.estimated_total)*100))}</p>
+      <p>Töö kuupäev {invoiceDate(job.planned_date)} · Töö hind {workTotal==null?'määramata':euros(workTotal)}</p>
       <Link href={`/manager/jobs/${id}`}>Ava seotud töö</Link>
       <small className="muted" style={{display:'block',overflowWrap:'anywhere'}}>Töö ID: {id}</small>
     </section>
