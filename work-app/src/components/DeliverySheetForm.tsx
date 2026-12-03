@@ -1,5 +1,6 @@
 'use client'
 import { useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { sheetDefaults, type SheetJob, type SheetInput, type SheetDayInput, type SavedSheet, type DeliverySnapshot, type Signature } from '@/lib/delivery-sheet'
 import { DeliveryInvoiceLine } from './DeliveryInvoiceLine'
 import { SignaturePad } from './SignaturePad'
@@ -24,6 +25,7 @@ function SheetReview({sheet,number}:{sheet:DeliverySnapshot;number?:string}) {
   </div>
 }
 export function DeliverySheetForm({job,jobs=[job],initial}:{job:SheetJob;jobs?:SheetJob[];initial:SavedSheet|null}) {
+  const router=useRouter()
   const [input,setInput]=useState<SheetInput>(()=>sheetDefaults(job)),[open,setOpen]=useState(false)
   const [days,setDays]=useState<SheetDayInput[]>(()=>jobs.map(j=>({jobId:j.id,...sheetDefaults(j)})))
   const multiple=jobs.length>1
@@ -38,7 +40,7 @@ export function DeliverySheetForm({job,jobs=[job],initial}:{job:SheetJob;jobs?:S
       const response=await fetch(`/api/jobs/${encodeURIComponent(job.id)}/delivery-sheet`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,input,...(multiple?{days}:{}),snapshot:preview,signature,confirmed})})
       const data=await response.json()
       if(!response.ok) throw new Error(data.error||'Salvestamine ebaõnnestus.')
-      if(action==='preview'){setPreview(data.snapshot);setSignature([]);setConfirmed(false)}else{setSaved(data.saved);setPreview(null);setSignature([])}
+      if(action==='preview'){setPreview(data.snapshot);setSignature([]);setConfirmed(false)}else{setSaved(data.saved);setPreview(null);setSignature([]);router.refresh()}
     }catch(e){setError(e instanceof Error?e.message:'Ühendus katkes. Proovi uuesti.')}finally{setBusy(false)}
   }
   return <section className="detail-card stack" aria-label="Saateleht">

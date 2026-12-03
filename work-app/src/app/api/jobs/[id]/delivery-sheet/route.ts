@@ -26,7 +26,13 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
     const signature=validateSignature(body.signature)
     const {data:saved,error:saveError}=await supabase.from('job_delivery_sheets').insert({job_id:rootId,snapshot,signature,created_by:user.id}).select('*').single()
     if(saveError) return NextResponse.json({error:saveError.code==='23514'?saveError.message:saveError.code==='23505'?'Selle töö saateleht on juba allkirjastatud. Värskenda lehte.':'Saatelehte ei õnnestunud salvestada. Allkiri on alles; proovi uuesti.'},{status:saveError.code==='23505'?409:500})
-    for(const day of jobs) {revalidatePath(`/manager/jobs/${day.id}`);revalidatePath(`/operator/jobs/${day.id}`)}
+    for(const day of jobs) {
+      revalidatePath(`/manager/jobs/${day.id}`)
+      revalidatePath(`/operator/jobs/${day.id}`)
+      revalidatePath(`/manager/invoices/${day.id}`)
+      if(day.planned_date) revalidatePath(`/manager/time/days/${day.planned_date}`)
+    }
+    revalidatePath('/manager/invoices')
     revalidatePath('/manager')
     revalidatePath('/operator')
     revalidatePath('/manager/time/days','layout')
