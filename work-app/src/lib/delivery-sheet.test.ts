@@ -24,9 +24,9 @@ test('overnight duration is explicit and invalid times are rejected',()=>{
   assert.throws(()=>deliverySnapshot(job,settings,{...input,start:'12:00',end:'11:00'}))
   assert.throws(()=>deliverySnapshot(job,settings,{...input,start:'10:00',end:'14:00',nextDay:true}))
 })
-test('agreed price and custom service rates are preserved and rows reconcile',()=>{
+test('planned fixed price is ignored; custom service rates and rows remain accurate',()=>{
   const s=deliverySnapshot({...job,customer_pricing:{...job.customer_pricing,lift_rate:5000,agreed_total:15000}},settings,input)
-  assert.equal(s.total,15000);assert.equal(s.rows.reduce((n,r)=>n+r.amount,0),15000)
+  assert.equal(s.total,9300);assert.equal(s.rows.reduce((n,r)=>n+r.amount,0),9300)
   assert.equal(s.rows.find(r=>r.label==='Tõstukitööd')?.rate,5000)
 })
 test('missing customer, invalid dates and distance cannot be signed',()=>{
@@ -35,4 +35,11 @@ test('missing customer, invalid dates and distance cannot be signed',()=>{
 test('signature rejects blank, nonnumeric, oversized and out-of-bounds strokes',()=>{
   for(const value of [[],[[[1,1]]],[[[0,0],[700,100],[1,1]]],[[[0,0],['x',1],[20,20]]],Array(101).fill([[0,0],[20,20]])]) assert.throws(()=>validateSignature(value))
   assert.deepEqual(validateSignature([[[0,0],[10,10],[20,5]]]),[[[0,0],[10,10],[20,5]]])
+})
+
+test('26008 regression: 2h15 at 45+15 plus transport is 180, not planned 165',()=>{
+ const s=deliverySnapshot({...job,customer_pricing:{...job.customer_pricing,agreed_total:16500,billed_minutes:120}},settings,{...input,transport:'city',end:'12:15'})
+ assert.equal(s.total,18000);assert.equal(s.pricing.agreed_total,null)
+ assert.equal(s.rows.reduce((n,r)=>n+r.amount,0),18000)
+ assert.equal(s.rows.some(r=>r.label.includes('lõpphinna korrigeerimine')),false)
 })

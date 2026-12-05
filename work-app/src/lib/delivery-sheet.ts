@@ -26,6 +26,8 @@ export function deliverySnapshot(job:SheetJob,settings:PriceSettings,raw:unknown
   const minutes=minute(input.end)-minute(input.start)+(input.nextDay?1440:0)
   if(!noCharge&&(minutes<=0||minutes>1440)) throw new Error('Töö lõpp peab olema pärast algust (kuni 24 tundi).')
   const p=initialCustomerPricing(job,settings)
+  // The plan's fixed quote must not cap the actual work on a delivery sheet.
+  p.agreed_total=null
   p.billed_minutes=minutes;p.operator_minutes=minutes;p.helper_minutes=minutes
   p.operator_work=input.operatorWork
   // One round trip: fixed city charge OR distance, never both.
@@ -41,7 +43,6 @@ export function deliverySnapshot(job:SheetJob,settings:PriceSettings,raw:unknown
   add('Abilised','inim-tund',minutes/60*p.helper_count,p.helper_rate,result.helper)
   add('Hinnakorrektsioon','kmpl',1,p.adjustment,p.adjustment)
   add('Miinimumtasu täitmine','kmpl',1,result.minimumTopUp,result.minimumTopUp)
-  if(p.agreed_total!==null) { const correction=p.agreed_total-rows.reduce((s,r)=>s+r.amount,0);add('Kokkulepitud lõpphinna korrigeerimine','kmpl',1,correction,correction) }
   return {version:1,jobId:job.id,input,object:job.object_name||job.address||'',address:job.address||'',description:job.description||'',vehicle:job.vehicle?.registration_number||'543 CTJ',supplier:{name:'Euro Kapital OÜ',registry:'17401393',address:'Vikerlase 5-5, Tallinn',phone:'55567630'},minutes,pricing:p,rows,total:result.total!,sourceUpdatedAt:job.updated_at??null}
 }
 export type DailySnapshot=ReturnType<typeof deliverySnapshot>
