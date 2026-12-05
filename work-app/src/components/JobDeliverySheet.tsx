@@ -19,7 +19,7 @@ export async function JobDeliverySheet({job,manager=false}:{job:SheetJob&{status
     <section className="detail-card stack"><div className="day-team-heading"><h2>Töö päevad</h2>{manager&&!data&&<Link className="button secondary" href={`/manager/jobs/new?continue=${job.id}`}>+ Lisa järgmine päev</Link>}</div>
       {displayJobs.map(day=><div className="day-pay-row" key={day.id}><Link href={`/${manager?'manager':'operator'}/jobs/${day.id}`}>{day.planned_date?.split('-').reverse().join('.')} · {day.planned_time?.slice(0,5)||'—'}–{day.planned_end_time?.slice(0,5)||'—'}{day.actual_work_time?' · tegelik aeg':''}{day.actual_work_time?.nextDay?' · lõpp järgmisel päeval':''}</Link>{manager&&<Link href={`/manager/time/days/${day.planned_date}`}>Muuda tunde</Link>}</div>)}
       {jobs.length>1&&<p className="muted">Iga päeva palgatunnid on eraldi. Saatelehel on kõik {jobs.length} päeva koos.</p>}
-      {manager&&data&&<small className="muted">Saateleht on allkirjastatud. Uue päeva jaoks lisa uus töö.</small>}
+      {manager&&data&&<small className="muted">Saateleht on salvestatud. Uue päeva jaoks lisa uus töö.</small>}
     </section>
     <DeliverySheetForm job={root} jobs={jobs} initial={data as SavedSheet|null}/>
   </>
