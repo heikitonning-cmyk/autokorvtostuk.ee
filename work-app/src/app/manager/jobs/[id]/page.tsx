@@ -1,3 +1,4 @@
+import { InvoiceForm } from '@/components/InvoiceForm'
 import { JobDeliverySheet } from '@/components/JobDeliverySheet'
 import { JobPhotos } from '@/components/JobPhotos'
 import Link from 'next/link'
@@ -33,9 +34,9 @@ export default async function JobPage({ params, searchParams }: { params: Promis
     {query.saved && <div className="alert success">Töö salvestatud.</div>}
     {query.error && <div role="alert" className="alert danger">{query.error==='delete-detail'&&typeof query.message==='string'?query.message:query.error==='delete-sheet'?'Tööl on allkirjastatud saateleht. Proovitöö eemaldamiseks märgi kustutamise juures ka saatelehe ja allkirja kustutamine.':query.error==='delete-invoice'?'Tööga on seotud arve. Seda tööd ei saa jäädavalt kustutada; vajadusel tühista töö.':'Toiming ebaõnnestus. Proovi uuesti.'}</div>}
     <SimpleJobDetails job={job} /><JobDeliverySheet job={job} manager/><JobPhotos manager jobId={id} photos={job.job_photos??[]} />
-    <CustomerPriceSummary job={job}/>
+    <CustomerPriceSummary job={job} invoice={invoice}/>
     <section className="detail-card stack"><h2>Arve</h2>
-      {job.customer_pricing?.non_billable?<p>Tühisõit – tellijale arvet ei esitata.</p>:invoice?<><InvoiceBadge invoice={invoice} today={tallinnDate()}/><Link className="button secondary wide" href={`/manager/invoices/${id}`}>Ava arve · esitatud / makstud</Link></>:(isActiveJob(job)||isCompletedJob(job))?<><p className="muted">{isCompletedJob(job)?'Selle varasema töö arvete jälgimine pole aktiveeritud.':'Lõpetatud töö ilmub automaatselt jaotusesse „Arve tegemata”.'}</p><StartInvoiceForm jobId={id} completed={isCompletedJob(job)}/></>:<p className="muted">Tühistatud tööle arvet automaatselt ei lisata.</p>}
+      {job.customer_pricing?.non_billable?<p>Tühisõit – tellijale arvet ei esitata.</p>:invoice?<><InvoiceBadge invoice={invoice} today={tallinnDate()}/><InvoiceForm key={invoice.version} invoice={invoice} today={tallinnDate()}/><Link className="button secondary wide" href={`/manager/invoices/${id}`}>Ava arve · esitatud / makstud</Link></>:(isActiveJob(job)||isCompletedJob(job))?<><p className="muted">{isCompletedJob(job)?'Selle varasema töö arvete jälgimine pole aktiveeritud.':'Lõpetatud töö ilmub automaatselt jaotusesse „Arve tegemata”.'}</p><StartInvoiceForm jobId={id} completed={isCompletedJob(job)}/></>:<p className="muted">Tühistatud tööle arvet automaatselt ei lisata.</p>}
     </section>
     <Link className="button primary wide" href={`/manager/jobs/${id}/edit`}>Muuda tööd</Link><Link className="button secondary wide" href={`/manager/jobs/${id}/manage`}>Tõsta teisele päevale / kustuta</Link>
     <section className="detail-card stack"><h2>{dayData?'Päeva meeskond ja palgaarvestus':'Juhi palgaarvestus'}</h2>

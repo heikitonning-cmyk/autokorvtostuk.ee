@@ -39,7 +39,7 @@ export function InvoiceForm({invoice,today,defaultPayer=''}:{invoice:TrackedInvo
       {invoice.status==='paid'&&<p className="invoice-paid-note">Arve on makstud arvete arhiivis. „Arve makstud” linnukese eemaldamine avab selle uuesti tasumata arvena.</p>}
       <label>Arve saaja / maksja<input name="payerName" maxLength={200} defaultValue={invoice.payer_name??defaultPayer} placeholder="Ettevõtte või inimese nimi"/></label>
       <div className="form-grid two">
-        <label>Arve summa, €<input name="amount" inputMode="decimal" required={override} value={amount} onChange={e=>{setAmount(e.target.value);setOverride(true)}}/></label>
+        <label>{invoice.status==='draft'?'Arve summa, €':'Esitatud arve summa, €'}<input name="amount" inputMode="decimal" required={override} value={amount} onChange={e=>{setAmount(e.target.value);setOverride(true)}}/></label>
         <label>Arve number (vabatahtlik)<input name="number" maxLength={100} defaultValue={invoice.invoice_number??''}/></label>
       </div>
       <small className="muted">{override?'Arve käsitsi määratud summa. Töö hinda ega palkasid see ei muuda.':invoice.status==='draft'?'Summa töö hinnast.':'Esitamisel salvestatud summa.'} Käibemaksu äpp eraldi ei lisa; KM info pole töö hinnastuses määratud.</small>
