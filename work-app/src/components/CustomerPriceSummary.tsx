@@ -1,6 +1,7 @@
 import { customerPrice } from '@/lib/customer-pricing'
 import { euros, hours } from '@/lib/payroll'
-export function CustomerPriceSummary({job}:{job:any}) {
+export function CustomerPriceSummary({job,invoice}:{job:any;invoice?:{status:string;amount_cents:number|null}|null}) {
+  if(invoice && invoice.status!=='draft' && invoice.amount_cents!==null) return <section className="stack"><section className="detail-card stack"><div className="day-team-heading"><h2>Esitatud arve summa</h2><strong>{euros(Number(invoice.amount_cents))}</strong></div><p className="muted">Arvete jälgimises salvestatud summa. Seda saad muuta allpool arve andmetes.</p></section><details className="detail-card"><summary>{job.actual_work_time?.totalCents!==undefined?`Saatelehe summa ${euros(job.actual_work_time.totalCents)}`:'Töö hinna arvestus'}</summary><CustomerPriceSummary job={job}/></details></section>
   const actual=job.actual_work_time
   if(actual?.totalCents!==undefined) return <section className="detail-card stack"><div className="day-team-heading"><h2>Hind tellijale</h2><strong>{euros(actual.totalCents)}</strong></div><p>Tööaeg {hours(actual.minutes)} · saatelehe järgi</p>{actual.rows?.filter((row:{amount:number})=>row.amount!==0).map((row:{label:string;amount:number},index:number)=><div className="customer-charge-row" key={index}><span>{row.label}</span><strong>{euros(row.amount)}</strong></div>)}</section>
   if(job.customer_pricing?.non_billable) return <section className="detail-card stack"><h2>Tühisõit</h2><strong>Tellijale 0 € · arvet ei esitata</strong><p className="muted">Töölise tasu arvestatakse tema tööpäeva järgi.</p></section>
