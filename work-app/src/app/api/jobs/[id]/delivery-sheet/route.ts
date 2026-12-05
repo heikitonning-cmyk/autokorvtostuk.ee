@@ -23,7 +23,7 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
     if(body.action!=='sign'||body.confirmed!==true) throw new Error('Tellija peab kinnitama saatelehe andmed.')
     // Never attach an existing signature to newly changed prices or job details.
     if(JSON.stringify(snapshot)!==JSON.stringify(body.snapshot)) return NextResponse.json({error:'Töö andmed või hind muutusid. Ava uuesti eelvaade ja palu tellijal uuesti allkirjastada.'},{status:409})
-    const signature=validateSignature(body.signature)
+    const signature=snapshot.input.withoutSignature?[]:validateSignature(body.signature)
     const {data:saved,error:saveError}=await supabase.from('job_delivery_sheets').insert({job_id:rootId,snapshot,signature,created_by:user.id}).select('*').single()
     if(saveError) return NextResponse.json({error:saveError.code==='23514'?saveError.message:saveError.code==='23505'?'Selle töö saateleht on juba allkirjastatud. Värskenda lehte.':'Saatelehte ei õnnestunud salvestada. Allkiri on alles; proovi uuesti.'},{status:saveError.code==='23505'?409:500})
     for(const day of jobs) {

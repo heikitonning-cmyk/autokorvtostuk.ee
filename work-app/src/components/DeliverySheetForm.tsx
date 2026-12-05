@@ -29,7 +29,9 @@ export function DeliverySheetForm({job,jobs=[job],initial}:{job:SheetJob;jobs?:S
   const [input,setInput]=useState<SheetInput>(()=>sheetDefaults(job)),[open,setOpen]=useState(false)
   const [days,setDays]=useState<SheetDayInput[]>(()=>jobs.map(j=>({jobId:j.id,...sheetDefaults(j)})))
   const multiple=jobs.length>1
+  const unsigned=input.withoutSignature===true
   const [preview,setPreview]=useState<DeliverySnapshot|null>(null),[saved,setSaved]=useState(initial)
+  const savedUnsigned=saved?.snapshot.input.withoutSignature===true
   const [signature,setSignature]=useState<Signature>([]),[confirmed,setConfirmed]=useState(false)
   const [error,setError]=useState(''),[busy,setBusy]=useState(false)
   const change=<K extends keyof SheetInput>(key:K,value:SheetInput[K])=>{setInput(s=>({...s,[key]:value}));setPreview(null);setSignature([]);setConfirmed(false);setError('')}
@@ -45,16 +47,17 @@ export function DeliverySheetForm({job,jobs=[job],initial}:{job:SheetJob;jobs?:S
   }
   return <section className="detail-card stack" aria-label="Saateleht">
     <div className="day-team-heading"><h2>{saved?`Saateleht nr ${saved.sheet_number}`:'Saateleht ja tellija allkiri'}</h2>{saved&&<strong>{money(saved.snapshot.total)}</strong>}</div>
-    <p>{saved?`Allkirjastatud · ${saved.snapshot.input.signer}`:'Sisesta tegelik tööaeg ja sõit. Tellija kinnitab telefoni ekraanil sõrmega.'}</p>
-    <button type="button" className="button secondary wide" aria-expanded={open} onClick={()=>setOpen(!open)}>{open?'Peida saateleht':saved?'Vaata allkirjastatud saatelehte':'Täida saateleht'}</button>
-    {open&&(saved?<><SheetReview sheet={saved.snapshot} number={saved.sheet_number}/><DeliveryInvoiceLine number={saved.sheet_number} total={saved.snapshot.total}/><strong>Tellija allkiri: {saved.snapshot.input.signer}</strong><svg className={styles.signature} viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="Tellija salvestatud allkiri"><SignatureImage value={saved.signature}/></svg><small>Allkirjastatud {new Date(saved.signed_at).toLocaleString('et-EE',{timeZone:'Europe/Tallinn'})}. Allkirjastatud lehe andmed on lukustatud.</small></>:preview?<>
+    <p>{saved?(savedUnsigned?'Salvestatud ilma tellija allkirjata':`Allkirjastatud · ${saved.snapshot.input.signer}`):'Sisesta tegelik tööaeg ja sõit. Tellija kinnitab telefoni ekraanil sõrmega.'}</p>
+    <button type="button" className="button secondary wide" aria-expanded={open} onClick={()=>setOpen(!open)}>{open?'Peida saateleht':saved?'Vaata salvestatud saatelehte':'Täida saateleht'}</button>
+    {open&&(saved?<><SheetReview sheet={saved.snapshot} number={saved.sheet_number}/><DeliveryInvoiceLine number={saved.sheet_number} total={saved.snapshot.total}/>{!savedUnsigned&&<><strong>Tellija allkiri: {saved.snapshot.input.signer}</strong><svg className={styles.signature} viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="Tellija salvestatud allkiri"><SignatureImage value={saved.signature}/></svg></>}<small>{savedUnsigned?'Salvestatud ilma tellija allkirjata':'Allkirjastatud'} {new Date(saved.signed_at).toLocaleString('et-EE',{timeZone:'Europe/Tallinn'})}. Salvestatud lehe andmed on lukustatud.</small></>:preview?<>
       <SheetReview sheet={preview}/>
       <button type="button" disabled={busy} className="button secondary" onClick={()=>{setPreview(null);setSignature([]);setConfirmed(false);setError('')}}>Tagasi andmeid muutma</button>
-      <h3>Tellija allkiri</h3><p>{input.signer} — kontrolli tööaega, sõitu ja kogusummat ning ava allkirjastamiseks suur kirjutuspind.</p>
+      {!unsigned&&<><h3>Tellija allkiri</h3><p>{input.signer} — kontrolli tööaega, sõitu ja kogusummat ning ava allkirjastamiseks suur kirjutuspind.</p>
       {signature.length>0&&<svg className={styles.signature} viewBox="0 0 600 200" role="img" aria-label="Tellija allkirja eelvaade"><SignatureImage value={signature}/></svg>}
-      <SignaturePad disabled={busy} hasSignature={signature.length>0} onDone={value=>{setSignature(value);setConfirmed(false)}}/>
-      <label className={styles.check}><input type="checkbox" checked={confirmed} disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/>Kinnitan tellijana ülal näidatud tööaja, teenused ja summa {money(preview.total)}.</label>
-      <button type="button" className="button primary wide" disabled={busy||!confirmed||!signature.length} onClick={()=>submit('sign')}>{busy?'Salvestan…':'Kinnita ja salvesta allkirjastatud saateleht'}</button>
+      <SignaturePad disabled={busy} hasSignature={signature.length>0} onDone={value=>{setSignature(value);setConfirmed(false)}}/></>}
+      {unsigned&&<p>Saateleht salvestatakse ilma tellija allkirjata. Tellija ei ole seda kinnitanud.</p>}
+      <label className={styles.check}><input type="checkbox" checked={confirmed} disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/>{unsigned?'Kinnitan sisestatud tööaja, teenused ja summa':'Kinnitan tellijana ülal näidatud tööaja, teenused ja summa'} {money(preview.total)}.</label>
+      <button type="button" className="button primary wide" disabled={busy||!confirmed||(!unsigned&&!signature.length)} onClick={()=>submit('sign')}>{busy?'Salvestan…':unsigned?'Salvesta ilma tellija allkirjata':'Kinnita ja salvesta allkirjastatud saateleht'}</button>
     </>:<form className="stack" onSubmit={e=>{e.preventDefault();submit('preview')}}>
       <fieldset disabled={busy} className={styles.fields}>
         <label>Tellija / maksja<input required maxLength={300} value={input.customer} onChange={e=>change('customer',e.target.value)}/></label>
@@ -63,20 +66,21 @@ export function DeliverySheetForm({job,jobs=[job],initial}:{job:SheetJob;jobs?:S
           <h3>{index+1}. päev · {day.date.split('-').reverse().join('.')}</h3>
           {jobs.find(j=>j.id===day.jobId)?.customer_pricing?.non_billable?<p>Tühisõit · 0 € · tellija tööaega ei arvestata.</p>:<><div className={styles.times}><label>Tegelik algus<input required type="time" value={day.start} onChange={e=>changeDay(day.jobId,{start:e.target.value})}/></label><label>Tegelik lõpp<input required type="time" value={day.end} onChange={e=>changeDay(day.jobId,{end:e.target.value})}/></label></div>
           <label className={styles.check}><input type="checkbox" checked={day.nextDay} onChange={e=>changeDay(day.jobId,{nextDay:e.target.checked})}/>Lõpp järgmisel päeval</label>
-          <label>Objektile ja tagasisõit<select value={day.transport} onChange={e=>changeDay(day.jobId,{transport:e.target.value as 'city'|'km'})}><option value="city">Tallinn · 1 kmpl × 45 €</option><option value="km">Väljaspool Tallinna · 1 €/km</option></select></label>
+          <label>Objektile ja tagasisõit<select value={day.transport} onChange={e=>changeDay(day.jobId,{transport:e.target.value as 'city'|'km'|'free'})}><option value="free">Tasuta transport · 0 €</option><option value="city">Tallinn · 1 kmpl × 45 €</option><option value="km">Väljaspool Tallinna · 1 €/km</option></select></label>
           {day.transport==='km'&&<label>Edasi-tagasi kilomeetrid<input required type="number" min="0.01" max="10000" step="0.01" inputMode="decimal" value={day.km||''} onChange={e=>changeDay(day.jobId,{km:Number(e.target.value)})}/></label>}
           <label className={styles.check}><input type="checkbox" checked={day.operatorWork} onChange={e=>changeDay(day.jobId,{operatorWork:e.target.checked})}/>Operaator teostab tööd</label></>}
         </div>)}</div>:<>
         <label>Töö kuupäev<input required type="date" value={input.date} onChange={e=>change('date',e.target.value)}/></label>
         <div className={styles.times}><label>Tegelik algus<input required type="time" value={input.start} onChange={e=>change('start',e.target.value)}/></label><label>Tegelik lõpp<input required type="time" value={input.end} onChange={e=>change('end',e.target.value)}/></label></div>
         <label className={styles.check}><input type="checkbox" checked={input.nextDay} onChange={e=>change('nextDay',e.target.checked)}/>Lõpp järgmisel päeval</label>
-        <label>Objektile ja tagasisõit<select value={input.transport} onChange={e=>change('transport',e.target.value as 'city'|'km')}><option value="city">Tallinn · 1 kmpl × 45 €</option><option value="km">Väljaspool Tallinna · 1 €/km</option></select></label>
+        <label>Objektile ja tagasisõit<select value={input.transport} onChange={e=>change('transport',e.target.value as 'city'|'km'|'free')}><option value="free">Tasuta transport · 0 €</option><option value="city">Tallinn · 1 kmpl × 45 €</option><option value="km">Väljaspool Tallinna · 1 €/km</option></select></label>
         {input.transport==='km'&&<label>Edasi-tagasi kilomeetrid<input required type="number" min="0.01" max="10000" step="0.01" inputMode="decimal" value={input.km||''} onChange={e=>change('km',Number(e.target.value))}/></label>}
         <label className={styles.check}><input type="checkbox" checked={input.operatorWork} onChange={e=>change('operatorWork',e.target.checked)}/>Operaator teostab tööd</label>
         </>}
-        <label>Tellija allkirjastaja nimi<input required maxLength={300} autoComplete="name" value={input.signer} onChange={e=>change('signer',e.target.value)}/></label>
+        <label className={styles.check}><input type="checkbox" checked={unsigned} onChange={e=>change('withoutSignature',e.target.checked)}/>Salvesta ilma tellija allkirjata</label>
+        {!unsigned&&<label>Tellija allkirjastaja nimi<input required maxLength={300} autoComplete="name" value={input.signer} onChange={e=>change('signer',e.target.value)}/></label>}
       </fieldset>
-      <button className="button primary wide" disabled={busy}>{busy?'Koostan…':'Näita tellijale ja võta allkiri'}</button>
+      <button className="button primary wide" disabled={busy}>{busy?'Koostan…':unsigned?'Vaata üle ja salvesta':'Näita tellijale ja võta allkiri'}</button>
     </form>)}
     {error&&<p role="alert" className="alert danger">{error}</p>}
   </section>

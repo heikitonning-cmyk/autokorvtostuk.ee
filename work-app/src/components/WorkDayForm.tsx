@@ -98,7 +98,7 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
             updateJob(j.id,{driver_employee_id:id})
           }}><option value="">Määran hiljem</option>{employees.filter(e=>e.active||workers.some(w=>w.id===e.id)).map(e=><option key={e.id} value={e.id}>{e.name}</option>)}{workers.filter(w=>w.is_new).map(w=><option key={w.id} value={w.id}>{workerName(w)}</option>)}</select></label>
           <div style={{gridColumn:'1 / -1'}} className="stack">
-            {actualTimes.get(j.id)&&<small className="muted">Saatelehel kinnitatud{actualTimes.get(j.id)!.nextDay?' · lõpp järgmisel päeval':''}</small>}
+            {actualTimes.get(j.id)&&<small className="muted">Saatelehe järgi{actualTimes.get(j.id)!.nextDay?' · lõpp järgmisel päeval':''}</small>}
             <label className="check-row"><input type="checkbox" checked={j.customer_pricing.non_billable===true} onChange={e=>updateJob(j.id,{customer_pricing:{...j.customer_pricing,non_billable:e.target.checked}})}/>Tööd teha ei saanud / takistus</label>
             {j.customer_pricing.non_billable&&<>
               <small className="muted">Tellijale 0 €. Töölise tasu arvestatakse ülal olevast tööpäevast.</small>

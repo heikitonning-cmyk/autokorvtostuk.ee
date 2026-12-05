@@ -1,7 +1,7 @@
 import { customerPrice, initialCustomerPricing, type PricingJob } from './customer-pricing.ts'
 import type { PriceSettings } from './domain.ts'
 
-export type SheetInput = { date:string; start:string; end:string; nextDay:boolean; transport:'city'|'km'; km:number; operatorWork:boolean; customer:string; billingAddress:string; contact:string; email:string; signer:string }
+export type SheetInput = { withoutSignature?:boolean; date:string; start:string; end:string; nextDay:boolean; transport:'city'|'km'|'free'; km:number; operatorWork:boolean; customer:string; billingAddress:string; contact:string; email:string; signer:string }
 export type Signature = number[][][]
 export type SheetJob = PricingJob & { id:string; updated_at?:string; planned_date?:string; planned_time?:string; planned_end_time?:string; payer_name?:string; object_name?:string; address?:string; contact_phone?:string; description?:string; customer?:{name?:string; billing_address?:string; phone?:string; email?:string}; vehicle?:{registration_number?:string} }
 export function sheetDefaults(job:SheetJob):SheetInput {
@@ -13,11 +13,12 @@ export function validateSheetInput(value:unknown):SheetInput {
   if(!value||typeof value!=='object') throw new Error('Kontrolli saatelehe andmeid.')
   const v=value as SheetInput
   for(const k of ['customer','billingAddress','contact','email','signer'] as const) if(typeof v[k]!=='string'||v[k].length>300) throw new Error('Kontrolli tellija andmeid.')
-  if(!v.customer.trim()||!v.signer.trim()) throw new Error('Sisesta tellija ja allkirjastaja nimi.')
+  if(v.withoutSignature!==undefined&&typeof v.withoutSignature!=='boolean') throw new Error('Kontrolli kinnitamise viisi.')
+  if(!v.customer.trim()||(!v.withoutSignature&&!v.signer.trim())) throw new Error('Sisesta tellija ja allkirjastaja nimi.')
   if(typeof v.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v.date)||!Number.isFinite(Date.parse(v.date))||new Date(v.date).toISOString().slice(0,10)!==v.date) throw new Error('Kontrolli kuupäeva.')
   if(![v.start,v.end].every(s=>typeof s==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(s))||typeof v.nextDay!=='boolean'||typeof v.operatorWork!=='boolean') throw new Error('Sisesta tegelik töö algus ja lõpp.')
-  if(!['city','km'].includes(v.transport)||!Number.isFinite(v.km)||v.km<0||v.km>10000||Math.abs(v.km*100-Math.round(v.km*100))>1e-6||(v.transport==='km'&&v.km<=0)) throw new Error('Sisesta edasi-tagasi kilomeetrid.')
-  return {date:v.date,start:v.start,end:v.end,nextDay:v.nextDay,transport:v.transport,km:v.transport==='km'?v.km:0,operatorWork:v.operatorWork,customer:v.customer.trim(),billingAddress:v.billingAddress.trim(),contact:v.contact.trim(),email:v.email.trim(),signer:v.signer.trim()}
+  if(!['city','km','free'].includes(v.transport)||!Number.isFinite(v.km)||v.km<0||v.km>10000||Math.abs(v.km*100-Math.round(v.km*100))>1e-6||(v.transport==='km'&&v.km<=0)) throw new Error('Sisesta edasi-tagasi kilomeetrid.')
+  return {withoutSignature:v.withoutSignature===true,date:v.date,start:v.start,end:v.end,nextDay:v.nextDay,transport:v.transport,km:v.transport==='km'?v.km:0,operatorWork:v.operatorWork,customer:v.customer.trim(),billingAddress:v.billingAddress.trim(),contact:v.contact.trim(),email:v.email.trim(),signer:v.withoutSignature?'':v.signer.trim()}
 }
 export function deliverySnapshot(job:SheetJob,settings:PriceSettings,raw:unknown) {
   const noCharge=job.customer_pricing?.non_billable===true
