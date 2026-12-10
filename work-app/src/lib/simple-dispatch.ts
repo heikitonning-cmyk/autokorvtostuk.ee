@@ -35,3 +35,21 @@ export function plannedEndError(date: string, start: string, end: string): strin
   if (to <= from) return 'Töö lõpp peab olema sama päeva algusajast hilisem.'
   return null
 }
+
+/** Derive a paid shift once from customer times; never add buffers to an existing shift. */
+export function driverShiftFromCustomer(date: string, start: string, end: string) {
+  const from=timeMinute(start),to=timeMinute(end)
+  if(from===null||to===null||to<=from) return null
+  const first=from-45,last=to+45
+  if(last-first>1440) return null
+  const previousDay=first<0
+  let workDate: string|null=null
+  if(previousDay) {
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null
+    const d=new Date(date+'T12:00:00Z')
+    if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==date) return null
+    d.setUTCDate(d.getUTCDate()-1)
+    workDate=d.toISOString().slice(0,10)
+  }
+  return {departure:minuteTime((first+1440)%1440),finish:minuteTime(last%1440),nextDay:previousDay||last>=1440,workDate}
+}
