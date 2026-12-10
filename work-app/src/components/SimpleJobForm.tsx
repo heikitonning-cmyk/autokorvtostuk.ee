@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { startTransition, useActionState, useState } from 'react'
 import { saveSimpleJob } from '@/app/manager/jobs/simple-actions'
-import { driverTimePreview, minuteTime, visibleDispatchSites, type DispatchEmployee, type DispatchSite } from '@/lib/simple-dispatch'
+import { driverTimePreview, driverShiftFromCustomer, minuteTime, visibleDispatchSites, type DispatchEmployee, type DispatchSite } from '@/lib/simple-dispatch'
 
 export function SimpleJobForm({ jobId, job, employees, sites, entry, initialDate = '' }: {
   jobId: string; job?: any; employees: DispatchEmployee[]; sites: DispatchSite[]; entry?: any; initialDate?: string
@@ -26,6 +26,13 @@ export function SimpleJobForm({ jobId, job, employees, sites, entry, initialDate
   const [pause, setPause] = useState(String(entry?.break_minutes ?? 0))
   const [nextDay, setNextDay] = useState(Boolean(entry?.next_day))
   const [showTimeOptions, setShowTimeOptions] = useState(Boolean(workDate || Number(pause) || nextDay))
+  const [shiftError,setShiftError]=useState('')
+  const calculateShift=()=>{
+    const shift=driverShiftFromCustomer(date,plannedTime,plannedEndTime)
+    if(!shift){setShiftError('Sisesta tellija korrektne algus ja lõpp. Enne südaööd algava juhi tööaja jaoks lisa ka kuupäev.');return}
+    setDeparture(shift.departure);setFinish(shift.finish);setNextDay(shift.nextDay);setWorkDate(shift.workDate);setShiftError('')
+    if(shift.nextDay||shift.workDate)setShowTimeOptions(true)
+  }
   const departure = departureOverride ?? plannedTime
   const finish = finishOverride ?? plannedEndTime
   const employee = employees.find(e => e.id === driver)
@@ -67,6 +74,9 @@ export function SimpleJobForm({ jobId, job, employees, sites, entry, initialDate
       {employees.every(e => !e.active) && <small className="muted">Lisa töötaja <Link href="/manager/time">palgaarvestusse</Link>, et teda juhiks valida.</small>}
       {driver ? <section className="simple-time-row simple-driver-time" aria-labelledby="driver-time-heading">
         <strong id="driver-time-heading">Juhi tööaeg</strong>
+        <button type="button" className="button secondary wide" onClick={calculateShift}>Arvuta tellija aegadest · sõit 45 + 45 min</button>
+        <small className="muted">Tellija algus −45 min, lõpp +45 min. Korduv vajutus aega juurde ei lisa. Salvesta töö, et palgatunnid uueneksid.</small>
+        {shiftError&&<p role="alert" className="alert danger">{shiftError}</p>}
         <div className="simple-job-times">
           <label>Algus / väljasõit<input aria-label="Juhi algus / väljasõit" name="departure" type="time" required value={departure} onInput={e => setDeparture(e.currentTarget.value)} onChange={e => setDeparture(e.target.value)} /></label>
           <label>Lõpp<input aria-label="Juhi lõpp" name="finish" type="time" required value={finish} onInput={e => setFinish(e.currentTarget.value)} onChange={e => setFinish(e.target.value)} /></label>

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { driverTimePreview, visibleDispatchSites, minuteTime, plannedEndError } from './simple-dispatch.ts'
+import { driverTimePreview, driverShiftFromCustomer, visibleDispatchSites, minuteTime, plannedEndError } from './simple-dispatch.ts'
 import { jobPhoneHref } from './job-contact.ts'
 
 test('Neste stays hidden until explicitly enabled, including when searching',()=>{
@@ -26,4 +26,14 @@ test('appointment end is optional but must follow a dated start',()=>{
   assert.equal(plannedEndError('2026-11-11', '10:00', '12:00'), null)
   for (const [date, start, end] of [['','10:00','12:00'],['2026-11-11','','12:00'],['2026-11-11','10:00','09:00'],['2026-11-11','10:00','10:00'],['2026-11-11','10:00','24:00']])
     assert.ok(plannedEndError(date, start, end))
+})
+
+test('driver travel buffer derives from customer times including date boundaries',()=>{
+  assert.deepEqual(driverShiftFromCustomer('', '10:00','14:00'),{departure:'09:15',finish:'14:45',nextDay:false,workDate:null})
+  assert.deepEqual(driverShiftFromCustomer('2026-12-10', '00:30','02:00'),{departure:'23:45',finish:'02:45',nextDay:true,workDate:'2026-12-09'})
+  assert.deepEqual(driverShiftFromCustomer('', '21:00','23:30'),{departure:'20:15',finish:'00:15',nextDay:true,workDate:null})
+  assert.equal(driverShiftFromCustomer('', '00:30','02:00'),null)
+  assert.equal(driverShiftFromCustomer('', '14:00','10:00'),null)
+  assert.equal(driverShiftFromCustomer('', '00:00','23:59'),null)
+  assert.equal(driverShiftFromCustomer('', '', '14:00'),null)
 })
