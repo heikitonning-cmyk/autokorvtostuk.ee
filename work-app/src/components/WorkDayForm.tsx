@@ -30,7 +30,7 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
   const [state,action,pending]=useActionState(saveWorkDay,{} as ActionState)
   const [initialSchedule]=useState(()=>{
     if(continuation) return continuationSchedule(data,continuation.data)
-    if(waitingJob?.driver_time_plan) {
+    if(waitingJob?.driver_time_plan?.start_minute!=null&&waitingJob?.driver_time_plan?.end_minute!=null) {
       const plan=timePayloadDraft(waitingJob.driver_time_plan)
       return {day:plan,workers:waitingJob.driver_employee_id?[{id:waitingJob.driver_employee_id,...plan,override:false}]:[]}
     }
@@ -44,7 +44,7 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
     }
     return {day,workers}
   })
-  const [shared,setShared]=useState(initialSchedule.day),[workerDrafts,setWorkers]=useState(initialSchedule.workers)
+  const [shared,setShared]=useState(initialSchedule.day),[workerDrafts,setWorkers]=useState<WorkerDraft[]>(initialSchedule.workers)
   const blank=(id:string):JobDraft=>({id,payer_name:'',address:'',planned_time:'',planned_end_time:'',contact_phone:'',description:'',driver_employee_id:'',site_id:'',customer_pricing:defaultCustomerPricing(pricing)})
   const [allJobs,setJobs]=useState<JobDraft[]>(()=>[...data.jobs.map(j=>({id:j.id,payer_name:j.payer_name??'',address:j.address??'',planned_time:j.planned_time?.slice(0,5)??'',planned_end_time:j.planned_end_time?.slice(0,5)??'',contact_phone:j.contact_phone??'',description:j.description??'',driver_employee_id:j.driver_employee_id??'',site_id:j.site_id??'',customer_pricing:initialCustomerPricing(j,pricing)})),...(newJobId?[continuation?{...blank(newJobId),...continuation.job,id:newJobId,payer_name:continuation.job.payer_name??'',address:continuation.job.address??'',planned_time:continuation.job.planned_time?.slice(0,5)??'',planned_end_time:continuation.job.planned_end_time?.slice(0,5)??'',contact_phone:continuation.job.contact_phone??'',description:continuation.job.description??'',driver_employee_id:continuation.job.driver_employee_id??'',site_id:continuation.job.site_id??'',customer_pricing:{...initialCustomerPricing(continuation.job,pricing),billed_minutes:null,operator_minutes:null,helper_minutes:null}}:blank(newJobId)]:[])])
   const jobs=waiting&&!waitingJob?allJobs.filter(j=>!data.jobs.some(old=>old.id===j.id)):allJobs
