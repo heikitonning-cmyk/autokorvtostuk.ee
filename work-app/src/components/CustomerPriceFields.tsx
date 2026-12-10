@@ -30,11 +30,12 @@ export function CustomerPriceFields({value:p,start,end,onChange}:{value:Customer
     {!!p.adjustment&&<div className="customer-charge-row"><small>Hinnakorrektsioon</small><strong>{euros(p.adjustment)}</strong></div>}
     {price?.calculated!=null&&price.minimumTopUp>0&&<div className="customer-charge-row"><small>Miinimumtasu täitmine ({euros(p.minimum)})</small><strong>+{euros(price.minimumTopUp)}</strong></div>}
     {p.agreed_total!==null&&<p className="customer-agreement">Kokkulepitud lõpphind {euros(p.agreed_total)}{price?.calculated!=null?` · tundide järgi ${euros(price.calculated)}`:''}</p>}
+    <MoneyInput label="Kokkulepitud päeva- / lõpphind, € (tühi = tunnipõhine)" optional value={p.agreed_total} onChange={v=>change({agreed_total:v})}/>
     <details><summary>Muuda selle objekti hindu ja arvestust</summary><div className="stack top-gap">
       <div className="form-grid two"><MoneyInput label="Tõstuk, €/h" value={p.lift_rate} onChange={v=>change({lift_rate:v as number})}/><MoneyInput label="Juhi eraldi tasu, €/h" value={p.driver_rate} onChange={v=>change({driver_rate:v as number})}/><MoneyInput label="Juht teeb töö, lisatasu €/h" value={p.operator_rate} onChange={v=>change({operator_rate:v as number})}/><MoneyInput label="Abiline, €/h inimese kohta" value={p.helper_rate} onChange={v=>change({helper_rate:v as number})}/><MoneyInput label="Kogu tellimuse miinimumtasu, €" value={p.minimum} onChange={v=>change({minimum:v as number})}/><MinutesInput label="Arvestatav aeg, min" value={p.billed_minutes} optional onChange={v=>change({billed_minutes:v})}/></div>
       <small className="muted">Juhi eraldi tasu 0 € tähendab, et juht on tõstuki hinnas. Tühi arvestatav aeg kasutab objekti algust ja lõppu.</small>
       <div className="form-grid two"><MinutesInput label="Juhi tehtava töö aeg, min" optional value={p.operator_minutes} onChange={v=>change({operator_minutes:v})}/><MinutesInput label="Iga abilise tööaeg, min" optional value={p.helper_minutes} onChange={v=>change({helper_minutes:v})}/></div>
-      <MoneyInput label="Kokkulepitud lõpphind, € (tühi = arvutus)" optional value={p.agreed_total} onChange={v=>change({agreed_total:v})}/>
+      
       {p.agreed_total!==null&&<button className="text-button" type="button" onClick={()=>change({agreed_total:null})}>Arvuta hind tundide järgi</button>}
       <small className="muted">Siinsed hinnad kehtivad ainult sellele objektile. <Link href="/manager/settings" target="_blank">Ava üldhinnad</Link></small>
     </div></details>
