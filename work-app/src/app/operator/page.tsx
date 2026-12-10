@@ -1,3 +1,4 @@
+import { workerTask } from '@/lib/worker-task'
 import { jobWithActualTime } from '@/lib/actual-work-time'
 import Link from 'next/link'
 import { requireView } from '@/lib/session'
@@ -23,7 +24,7 @@ function PlanJobCard({ job }: { job: any }) {
     {job.actual_work_time&&<small className="muted">Tegelik aeg · saatelehe järgi{job.actual_work_time.nextDay?' · lõpp järgmisel päeval':''}</small>}
     <div className="job-address"><strong>{job.address || 'Aadress määramata'}</strong></div>
     <p>Juht: <strong>{job.driver_name || (!job.dispatch_managed && job.operator?.name) || 'määramata'}</strong></p>
-    {job.description && <p className="simple-job-description">{job.description}</p>}</Link>
+    {job.description && <p className="simple-job-description">{workerTask(job.description)}</p>}</Link>
     <div className="stack top-gap"><JobContactActions navigationUrl={job.address ? wazeUrl(job.address) : null} phoneUrl={jobPhoneHref(job)} />
       <Link className="button primary wide" href={`/operator/jobs/${job.id}#photos`}>Ava töö ja lisa fotod</Link>
     </div>
