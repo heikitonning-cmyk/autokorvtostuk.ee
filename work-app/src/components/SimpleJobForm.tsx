@@ -76,7 +76,7 @@ export function SimpleJobForm({ jobId, job, employees, sites, entry, initialDate
         <strong id="driver-time-heading">Juhi tööaeg</strong>
         <button type="button" className="button secondary wide" onClick={calculateShift}>Arvuta tellija aegadest · sõit 45 + 45 min</button>
         <small className="muted">Tellija algus −45 min, lõpp +45 min. Korduv vajutus aega juurde ei lisa. Salvesta töö, et palgatunnid uueneksid.</small>
-        {shiftError&&<p role="alert" className="alert danger">{shiftError}</p>
+        {shiftError&&<p role="alert" className="alert danger">{shiftError}</p>}
         <div className="simple-job-times">
           <label>Algus / väljasõit<input aria-label="Juhi algus / väljasõit" name="departure" type="time" required value={departure} onInput={e => setDeparture(e.currentTarget.value)} onChange={e => setDeparture(e.target.value)} /></label>
           <label>Lõpp<input aria-label="Juhi lõpp" name="finish" type="time" required value={finish} onInput={e => setFinish(e.currentTarget.value)} onChange={e => setFinish(e.target.value)} /></label>
