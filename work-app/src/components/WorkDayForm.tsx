@@ -12,7 +12,7 @@ import { startTransition, useActionState, useState } from 'react'
 import { saveWorkDay } from '@/app/manager/time/day-actions'
 import { calculateTime, euros, hours, parseRate, totals, wageCents, type ActionState } from '@/lib/payroll'
 import { visibleDispatchSites, type DispatchEmployee, type DispatchSite } from '@/lib/simple-dispatch'
-import { applySharedTime, dayDefaults, dayExpected, initialWorkers, timePayload, type DayData, type TimeDraft, type WorkerDraft } from '@/lib/work-days'
+import { applySharedTime, dayDefaults, dayExpected, initialWorkers, timePayload, timeDraft as timePayloadDraft, type DayData, type TimeDraft, type WorkerDraft } from '@/lib/work-days'
 
 type JobDraft={payer_name:string;id:string;address:string;planned_time:string;planned_end_time:string;contact_phone:string;description:string;driver_employee_id:string;site_id:string;customer_pricing:CustomerPricing}
 function TimeInputs({value,onChange,prefix}:{value:TimeDraft;onChange:(value:TimeDraft)=>void;prefix:string}) {
@@ -23,11 +23,17 @@ function SavedAddress({sites,onChoose}:{sites:DispatchSite[];onChoose:(site:Disp
   const [search,setSearch]=useState(''),[neste,setNeste]=useState(false)
   return <details><summary>Vali salvestatud aadress</summary><div className="stack top-gap"><input aria-label="Otsi aadressi" placeholder="Otsi aadressi" value={search} onChange={e=>setSearch(e.target.value)}/><label className="check-row"><input type="checkbox" checked={neste} onChange={e=>setNeste(e.target.checked)}/> Näita Neste aadresse</label><select aria-label="Salvestatud aadress" value="" onChange={e=>{const site=sites.find(s=>s.id===e.target.value);if(site) onChoose(site)}}><option value="">Vali aadress</option>{visibleDispatchSites(sites,neste,search).map(s=><option key={s.id} value={s.id}>{s.address||s.name}</option>)}</select></div></details>
 }
-export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,continuation}:{data:DayData;employees:DispatchEmployee[];sites:DispatchSite[];requestId:string;newJobId?:string;pricing:PriceSettings;continuation?:{job:DayJob;data:DayData}}) {
+export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,continuation,waitingJob}:{data:DayData;employees:DispatchEmployee[];sites:DispatchSite[];requestId:string;newJobId?:string;pricing:PriceSettings;continuation?:{job:DayJob;data:DayData};waitingJob?:any}) {
   const [date,setDate]=useState(data.date)
+  const [waiting,setWaiting]=useState(!data.date)
+  const [waitingReason,setWaitingReason]=useState(waitingJob?.waiting_reason??'')
   const [state,action,pending]=useActionState(saveWorkDay,{} as ActionState)
   const [initialSchedule]=useState(()=>{
     if(continuation) return continuationSchedule(data,continuation.data)
+    if(waitingJob?.driver_time_plan) {
+      const plan=timePayloadDraft(waitingJob.driver_time_plan)
+      return {day:plan,workers:waitingJob.driver_employee_id?[{id:waitingJob.driver_employee_id,...plan,override:false}]:[]}
+    }
     const workers=initialWorkers(data)
     const day=dayDefaults(data)
     // A single worker's saved effective time is the whole paid day. Keep their
@@ -40,9 +46,10 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
   })
   const [shared,setShared]=useState(initialSchedule.day),[workerDrafts,setWorkers]=useState(initialSchedule.workers)
   const blank=(id:string):JobDraft=>({id,payer_name:'',address:'',planned_time:'',planned_end_time:'',contact_phone:'',description:'',driver_employee_id:'',site_id:'',customer_pricing:defaultCustomerPricing(pricing)})
-  const [jobs,setJobs]=useState<JobDraft[]>(()=>[...data.jobs.map(j=>({id:j.id,payer_name:j.payer_name??'',address:j.address??'',planned_time:j.planned_time?.slice(0,5)??'',planned_end_time:j.planned_end_time?.slice(0,5)??'',contact_phone:j.contact_phone??'',description:j.description??'',driver_employee_id:j.driver_employee_id??'',site_id:j.site_id??'',customer_pricing:initialCustomerPricing(j,pricing)})),...(newJobId?[continuation?{...blank(newJobId),...continuation.job,id:newJobId,payer_name:continuation.job.payer_name??'',address:continuation.job.address??'',planned_time:continuation.job.planned_time?.slice(0,5)??'',planned_end_time:continuation.job.planned_end_time?.slice(0,5)??'',contact_phone:continuation.job.contact_phone??'',description:continuation.job.description??'',driver_employee_id:continuation.job.driver_employee_id??'',site_id:continuation.job.site_id??'',customer_pricing:{...initialCustomerPricing(continuation.job,pricing),billed_minutes:null,operator_minutes:null,helper_minutes:null}}:blank(newJobId)]:[])])
+  const [allJobs,setJobs]=useState<JobDraft[]>(()=>[...data.jobs.map(j=>({id:j.id,payer_name:j.payer_name??'',address:j.address??'',planned_time:j.planned_time?.slice(0,5)??'',planned_end_time:j.planned_end_time?.slice(0,5)??'',contact_phone:j.contact_phone??'',description:j.description??'',driver_employee_id:j.driver_employee_id??'',site_id:j.site_id??'',customer_pricing:initialCustomerPricing(j,pricing)})),...(newJobId?[continuation?{...blank(newJobId),...continuation.job,id:newJobId,payer_name:continuation.job.payer_name??'',address:continuation.job.address??'',planned_time:continuation.job.planned_time?.slice(0,5)??'',planned_end_time:continuation.job.planned_end_time?.slice(0,5)??'',contact_phone:continuation.job.contact_phone??'',description:continuation.job.description??'',driver_employee_id:continuation.job.driver_employee_id??'',site_id:continuation.job.site_id??'',customer_pricing:{...initialCustomerPricing(continuation.job,pricing),billed_minutes:null,operator_minutes:null,helper_minutes:null}}:blank(newJobId)]:[])])
+  const jobs=waiting&&!waitingJob?allJobs.filter(j=>!data.jobs.some(old=>old.id===j.id)):allJobs
   const actualTimes=new Map(data.jobs.map(j=>[j.id,j.actual_work_time]))
-  const workers=workerDrafts
+  const workers=waiting?workerDrafts.filter(w=>jobs.some(j=>j.driver_employee_id===w.id)):workerDrafts
   const [localError,setLocalError]=useState('')
   const [draftRequest]=useState(requestId)
   const [expected]=useState(()=>dayExpected(data))
@@ -71,12 +78,13 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
     e.preventDefault();setLocalError('')
     try {
       for(const j of jobs) customerPrice(j.customer_pricing,j.planned_time,j.planned_end_time)
-      const payload={requestId:draftRequest,...(continuation?{continuation:{sourceId:continuation.job.id,newJobId,sourceUpdatedAt:continuation.job.updated_at}}:{}),expected,day:timePayload(shared),jobs,workers:workers.map(w=>({id:w.id,override:w.override,...timePayload(w.override?w:shared),...(w.is_new?{is_new:true,name:w.name,hourly_rate_cents:rate(w)}:{})}))}
-      const form=new FormData();form.set('date',data.date);form.set('targetDate',date);form.set('payload',JSON.stringify(payload));startTransition(()=>action(form))
+      const payload={waiting,waitingOrigin:!!waitingJob,waitingReason,requestId:draftRequest,...(continuation?{continuation:{sourceId:continuation.job.id,newJobId,sourceUpdatedAt:continuation.job.updated_at}}:{}),expected,day:timePayload(shared),jobs,workers:workers.map(w=>({id:w.id,override:w.override,...timePayload(w.override?w:shared),...(w.is_new?{is_new:true,name:w.name,hourly_rate_cents:rate(w)}:{})}))}
+      const form=new FormData();form.set('date',data.date);form.set('targetDate',waiting?'':date);form.set('payload',JSON.stringify(payload));startTransition(()=>action(form))
     } catch(err){setLocalError((err as Error).message)}
   }} className="stack-lg">
     <fieldset disabled={pending} className="payroll-fields stack-lg">
-      <section id="day-times" className="form-card stack day-times"><div><h2>Päeva ajad</h2><p className="muted">Üks tööpäeva algus ja lõpp palgaarvestusse. Objektide ajad on ainult tellijale.</p></div>{!newJobId&&<label>Kuupäev<input type="date" required min="2000-01-01" max="2099-12-31" value={date} onChange={e=>setDate(e.target.value)}/></label>}{date!==data.date&&<p className="muted">Salvestamisel liiguvad kõik selle päeva objektid ja palgatunnid valitud kuupäevale.</p>}<TimeInputs prefix="Tööpäeva" value={shared} onChange={value=>{setShared(value);setWorkers(list=>applySharedTime(list,value))}}/>
+      {!continuation&&(newJobId||waitingJob)&&<section className="form-card stack"><label className="check-row"><input type="checkbox" checked={waiting} onChange={e=>setWaiting(e.target.checked)}/>Tulevikus / kuupäev määramata</label>{waiting&&<label>Ootel põhjus / märkus<input maxLength={300} placeholder="Näiteks ootab plusskraade" value={waitingReason} onChange={e=>setWaitingReason(e.target.value)}/></label>}{!waiting&&<label>Kuupäev<input type="date" required min="2000-01-01" max="2099-12-31" value={date} onChange={e=>setDate(e.target.value)}/></label>}</section>}
+      <section id="day-times" className="form-card stack day-times"><div><h2>Päeva ajad</h2><p className="muted">{waiting?'Eeldatav tööpäev. Kuupäevata töö palgaarvestusse ei lähe.':'Üks tööpäeva algus ja lõpp palgaarvestusse. Objektide ajad on ainult tellijale.'}</p></div>{!newJobId&&!waitingJob&&<label>Kuupäev<input type="date" required min="2000-01-01" max="2099-12-31" value={date} onChange={e=>setDate(e.target.value)}/></label>}{!waiting&&date!==data.date&&<p className="muted">Salvestamisel liiguvad kõik selle päeva objektid ja palgatunnid valitud kuupäevale.</p>}<TimeInputs prefix="Tööpäeva" value={shared} onChange={value=>{setShared(value);setWorkers(list=>applySharedTime(list,value))}}/>
 
         {!!workers.length&&<div className="stack day-time-overrides">{workers.map(w=>{
           const value=w.override?w:shared
@@ -108,20 +116,20 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
           </div>
         </div>)}</div>
         {!jobs.length&&<p className="muted">Lisa päeva esimene objekt.</p>}
-        <details><summary>Muuda meeskonda · {workers.length} töölist</summary><div className="stack top-gap">
+        {!waiting&&<details><summary>Muuda meeskonda · {workers.length} töölist</summary><div className="stack top-gap">
         <div className="day-team-heading"><h3>Meeskond</h3><button type="button" className="text-button" onClick={()=>setWorkers(list=>[...list,{id:crypto.randomUUID(),...shared,override:false,is_new:true,name:'',rate:''}])}>+ Uus tööline</button></div>
         <div className="day-worker-choices">{employees.filter(e=>e.active||workers.some(w=>w.id===e.id)).map(e=><label className={`day-worker-chip ${workers.some(w=>w.id===e.id)?'selected':''}`} key={e.id}><input type="checkbox" checked={workers.some(w=>w.id===e.id)} onChange={event=>{
           if(event.target.checked) setWorkers(list=>[...list,{id:e.id,...shared,override:false}]);else {setWorkers(list=>list.filter(w=>w.id!==e.id));setJobs(list=>list.map(j=>j.driver_employee_id===e.id?{...j,driver_employee_id:''}:j))}
         }}/>{e.name}</label>)}</div>
         {workers.filter(w=>w.is_new).map(w=><div className="day-new-worker stack" key={w.id}><div className="form-grid two"><label>Uue töölise nimi<input required maxLength={120} value={w.name} onChange={e=>updateWorker(w.id,{name:e.target.value})}/></label><label>Tunnihind, €/h<input required inputMode="decimal" value={w.rate} onChange={e=>updateWorker(w.id,{rate:e.target.value})}/></label></div><button type="button" className="text-button" onClick={()=>{setWorkers(list=>list.filter(x=>x.id!==w.id));setJobs(list=>list.map(j=>j.driver_employee_id===w.id?{...j,driver_employee_id:''}:j))}}>Eemalda uus tööline</button></div>)}
 
-        </div></details>
-        <div className="day-team-heading"><strong>{error||`Palgakulu kokku ${euros(after)}`}</strong><button className="button primary" disabled={pending||!!error||!!pricingError||!!running.length}>{pending?'Salvestan…':'Salvesta päev'}</button></div>
+        </div></details>}
+        <div className="day-team-heading"><strong>{error||`${waiting?'Eeldatav palgakulu':'Palgakulu kokku'} ${euros(after)}`}</strong><button className="button primary" disabled={pending||!!error||!!pricingError||!!running.length}>{pending?'Salvestan…':waiting?'Salvesta ootele':'Salvesta päev'}</button></div>
         {(state.error||localError||pricingError)&&<p className="alert danger" role="alert">{state.error||localError||pricingError}</p>}
 
       </section>
       <section className="stack"><div className="day-team-heading"><div><h2>Objektid <span className="count">{jobs.length}</span></h2><p className="muted">Tööajad tellijale. Need ei lisa palgale tunde teist korda.</p></div><button type="button" className="button secondary" onClick={()=>setJobs(list=>[...list,blank(crypto.randomUUID())])}>+ Lisa objekt</button></div>
-        {jobs.map((j,index)=><details className="form-card day-object" key={j.id} id={`job-${j.id}`} open={!data.jobs.some(old=>old.id===j.id)}><summary>Objekt {index+1} · {j.address||'Uus objekt'}</summary><div className="stack top-gap"><div className="day-team-heading"><h3>Objekt {index+1}</h3>{!data.jobs.some(old=>old.id===j.id)&&<button type="button" className="text-button" onClick={()=>setJobs(list=>list.filter(x=>x.id!==j.id))}>Eemalda</button>}</div>
+        {jobs.map((j,index)=><details className="form-card day-object" key={j.id} id={`job-${j.id}`} open={!!waitingJob||!data.jobs.some(old=>old.id===j.id)}><summary>Objekt {index+1} · {j.address||'Uus objekt'}</summary><div className="stack top-gap"><div className="day-team-heading"><h3>Objekt {index+1}</h3>{!data.jobs.some(old=>old.id===j.id)&&<button type="button" className="text-button" onClick={()=>setJobs(list=>list.filter(x=>x.id!==j.id))}>Eemalda</button>}</div>
           {data.jobs.some(old=>old.id===j.id)&&<Link className="button secondary" href={`/manager/jobs/new?continue=${j.id}`}>+ Lisa järgmine päev</Link>}
           <label>Aadress<input required maxLength={500} value={j.address} placeholder="Tänav, maja, linn" onChange={e=>updateJob(j.id,{address:e.target.value,site_id:''})}/></label>
           <label>Arve saaja / maksja (vabatahtlik)<input maxLength={200} value={j.payer_name} placeholder="Ettevõtte või inimese nimi" onChange={e=>updateJob(j.id,{payer_name:e.target.value})}/></label>
@@ -132,11 +140,11 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
           <label>Töö kirjeldus<textarea rows={2} maxLength={2000} value={j.description} onChange={e=>updateJob(j.id,{description:e.target.value})}/></label>
         </div></details>)}
       </section>
-      <section className="detail-card stack"><h2>Palgaarvestusse</h2>{error?<p>{error}</p>:<><div className="day-team-heading"><span>{workers.length} töölist · {jobs.length} objekti</span><strong>{euros(after)}</strong></div>{preview.map(w=><div className="day-pay-row" key={w.id}><span>{w.name}{workers.find(worker=>worker.id===w.id)?.override&&<small> · eraldi tööaeg</small>}</span><span>{hours(w.minutes)}</span><strong>{euros(w.cents)}</strong></div>)}</>}
+      <section className="detail-card stack"><h2>{waiting?'Eeldatav palgakulu':'Palgaarvestusse'}</h2>{error?<p>{error}</p>:<><div className="day-team-heading"><span>{workers.length} töölist · {jobs.length} objekti</span><strong>{euros(after)}</strong></div>{preview.map(w=><div className="day-pay-row" key={w.id}><span>{w.name}{workers.find(worker=>worker.id===w.id)?.override&&<small> · eraldi tööaeg</small>}</span><span>{hours(w.minutes)}</span><strong>{euros(w.cents)}</strong></div>)}</>}
         {data.entries.length>0&&<p className="muted">Praegu kirjas {euros(before.cents)}. Salvestamisel asenduvad selle päeva tunnid ülal näidatud aegadega. Maksete ajalugu säilib.</p>}
         {!workers.length&&<p className="muted">Meeskond on määramata. Objektid salvestatakse, palgakandeid ei lisata.</p>}
         {running.length>0&&<div className="alert danger">Lõpeta esmalt käimasolevad tööajad.{running.map(e=><p key={e.id}><Link href={`/manager/time/entries/${e.id}`}>Ava {employees.find(w=>w.id===e.employee_id)?.name??'töölise'} tööaeg</Link></p>)}</div>}
-        <div className="form-grid two"><Link className="button secondary" href="/manager">Tagasi tööde juurde</Link><button className="button primary" disabled={pending||!!error||!!pricingError||!!running.length}>{pending?'Salvestan…':'Salvesta päev'}</button></div>
+        <div className="form-grid two"><Link className="button secondary" href="/manager">Tagasi tööde juurde</Link><button className="button primary" disabled={pending||!!error||!!pricingError||!!running.length}>{pending?'Salvestan…':waiting?'Salvesta ootele':'Salvesta päev'}</button></div>
       </section>
     </fieldset>{(state.error||localError)&&<p className="alert danger" role="alert">{state.error||localError}</p>}
   </form>
