@@ -13,7 +13,7 @@ export async function saveSimpleJob(_previous: { error: string }, form: FormData
   const scheduleError = plannedEndError(value('date'), value('time'), value('endTime'))
   if (scheduleError) return { error: scheduleError }
   const driver = value('driver')
-  const payroll = driver ? {
+  const payroll = driver && value('date') ? {
     work_date: value('workDate') || value('date'), start_minute: timeMinute(value('departure')),
     end_minute: timeMinute(value('finish')), next_day: form.get('nextDay') === 'on',
     break_minutes: /^\d+$/.test(value('pause')) ? Number(value('pause')) : null,
@@ -32,6 +32,7 @@ export async function saveSimpleJob(_previous: { error: string }, form: FormData
     p_job_id: value('jobId'), p_expected_updated_at: value('version') || null,
     p_job: { address: value('address'), planned_date: value('date'), planned_time: value('time'), planned_end_time: value('endTime'),
       contact_phone: value('phone'), description: value('description'),
+      driver_time_plan: driver ? {start_minute:timeMinute(value('departure')),end_minute:timeMinute(value('finish')),next_day:form.get('nextDay')==='on',break_minutes:/^\d+$/.test(value('pause'))?Number(value('pause')):0} : null,
       driver_employee_id: driver, site_id: value('siteId'), customer_id: value('customerId') },
     p_payroll: payroll, p_expected_entry_updated_at: value('entryVersion') || null,
   })

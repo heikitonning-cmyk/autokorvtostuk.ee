@@ -21,10 +21,10 @@ test('explicit job contact takes precedence over booking and customer contacts',
   assert.equal(jobPhoneHref({contact_phone:'+372 555 1234',website_booking_details:{phone:'1234567'},customer:{phone:'7654321'}}),'tel:+3725551234')
 })
 
-test('appointment end is optional but must follow a dated start',()=>{
+test('appointment end is optional and may follow an undated start',()=>{
   assert.equal(plannedEndError('', '', ''), null)
   assert.equal(plannedEndError('2026-11-11', '10:00', '12:00'), null)
-  for (const [date, start, end] of [['','10:00','12:00'],['2026-11-11','','12:00'],['2026-11-11','10:00','09:00'],['2026-11-11','10:00','10:00'],['2026-11-11','10:00','24:00']])
+  for (const [date, start, end] of [['2026-11-11','','12:00'],['2026-11-11','10:00','09:00'],['2026-11-11','10:00','10:00'],['2026-11-11','10:00','24:00']])
     assert.ok(plannedEndError(date, start, end))
 })
 
@@ -36,4 +36,10 @@ test('driver travel buffer derives from customer times including date boundaries
   assert.equal(driverShiftFromCustomer('', '14:00','10:00'),null)
   assert.equal(driverShiftFromCustomer('', '00:00','23:59'),null)
   assert.equal(driverShiftFromCustomer('', '', '14:00'),null)
+})
+
+test('waiting job accepts customer times without a date',()=>{
+ assert.equal(plannedEndError('','10:00','14:00'),null)
+ assert.ok(plannedEndError('','','14:00'))
+ assert.ok(plannedEndError('','14:00','10:00'))
 })

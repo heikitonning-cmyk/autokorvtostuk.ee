@@ -21,10 +21,10 @@ export function SimpleJobForm({ jobId, job, employees, sites, entry, initialDate
   const [phone, setPhone] = useState(job?.contact_phone ?? job?.website_booking_details?.phone ?? job?.customer?.phone ?? '')
   const [description, setDescription] = useState(job?.description ?? '')
   const [workDate, setWorkDate] = useState<string | null>(entry?.work_date && entry.work_date !== job?.planned_date ? entry.work_date : null)
-  const [departureOverride, setDeparture] = useState<string | null>(entry && minuteTime(entry.start_minute) !== job?.planned_time?.slice(0, 5) ? minuteTime(entry.start_minute) : null)
-  const [finishOverride, setFinish] = useState<string | null>(entry && minuteTime(entry.end_minute) !== job?.planned_end_time?.slice(0, 5) ? minuteTime(entry.end_minute) : null)
-  const [pause, setPause] = useState(String(entry?.break_minutes ?? 0))
-  const [nextDay, setNextDay] = useState(Boolean(entry?.next_day))
+  const [departureOverride, setDeparture] = useState<string | null>(entry ? minuteTime(entry.start_minute) : job?.driver_time_plan?.start_minute != null ? minuteTime(job.driver_time_plan.start_minute) : null)
+  const [finishOverride, setFinish] = useState<string | null>(entry ? minuteTime(entry.end_minute) : job?.driver_time_plan?.end_minute != null ? minuteTime(job.driver_time_plan.end_minute) : null)
+  const [pause, setPause] = useState(String(entry?.break_minutes ?? job?.driver_time_plan?.break_minutes ?? 0))
+  const [nextDay, setNextDay] = useState(Boolean(entry?.next_day ?? job?.driver_time_plan?.next_day))
   const [showTimeOptions, setShowTimeOptions] = useState(Boolean(workDate || Number(pause) || nextDay))
   const [shiftError,setShiftError]=useState('')
   const calculateShift=()=>{
@@ -60,7 +60,8 @@ export function SimpleJobForm({ jobId, job, employees, sites, entry, initialDate
           {choices.length === 0 && <small className="muted">Sobivaid aadresse pole. Neste aadressid saad avada ülal oleva filtriga.</small>}
         </div>
       </details>
-      <label>Kuupäev<input name="date" type="date" min="2000-01-01" max="2099-12-31" required={!!driver && !workDate} value={date} onInput={e => setDate(e.currentTarget.value)} onChange={e => setDate(e.target.value)} /></label>
+      <label>Kuupäev<input name="date" type="date" min="2000-01-01" max="2099-12-31" value={date} onInput={e => setDate(e.currentTarget.value)} onChange={e => setDate(e.target.value)} /></label>
+      {!date&&<p className="muted">Kuupäevata töö jääb ootele. Juht ja eeldatavad kellaajad säilivad, palgatunde veel ei lisata.</p>}
       <section className="simple-time-row" aria-labelledby="customer-time-heading">
         <strong id="customer-time-heading">Tööaeg tellijale</strong>
         <div className="simple-job-times">
@@ -75,14 +76,14 @@ export function SimpleJobForm({ jobId, job, employees, sites, entry, initialDate
       {driver ? <section className="simple-time-row simple-driver-time" aria-labelledby="driver-time-heading">
         <strong id="driver-time-heading">Juhi tööaeg</strong>
         <button type="button" className="button secondary wide" onClick={calculateShift}>Arvuta tellija aegadest · sõit 45 + 45 min</button>
-        <small className="muted">Tellija algus −45 min, lõpp +45 min. Korduv vajutus aega juurde ei lisa. Salvesta töö, et palgatunnid uueneksid.</small>
+        <small className="muted">Tellija algus −45 min, lõpp +45 min. Korduv vajutus aega juurde ei lisa. Kuupäevaga töö salvestamisel uuenevad palgatunnid.</small>
         {shiftError&&<p role="alert" className="alert danger">{shiftError}</p>}
         <div className="simple-job-times">
-          <label>Algus / väljasõit<input aria-label="Juhi algus / väljasõit" name="departure" type="time" required value={departure} onInput={e => setDeparture(e.currentTarget.value)} onChange={e => setDeparture(e.target.value)} /></label>
-          <label>Lõpp<input aria-label="Juhi lõpp" name="finish" type="time" required value={finish} onInput={e => setFinish(e.currentTarget.value)} onChange={e => setFinish(e.target.value)} /></label>
+          <label>Algus / väljasõit<input aria-label="Juhi algus / väljasõit" name="departure" type="time" required={!!date} value={departure} onInput={e => setDeparture(e.currentTarget.value)} onChange={e => setDeparture(e.target.value)} /></label>
+          <label>Lõpp<input aria-label="Juhi lõpp" name="finish" type="time" required={!!date} value={finish} onInput={e => setFinish(e.currentTarget.value)} onChange={e => setFinish(e.target.value)} /></label>
         </div>
-        <small className="muted">Juhi aeg läheb palgaarvestusse. Muuda ainult erinevused.</small>
-        {preview && <strong className="simple-wage-preview" aria-live="polite">Palgaarvestusse: {(preview.minutes / 60).toLocaleString('et-EE', { maximumFractionDigits: 2 })} tundi · {(preview.cents / 100).toLocaleString('et-EE', { style: 'currency', currency: 'EUR' })}</strong>}
+        <small className="muted">{date?'Juhi aeg läheb palgaarvestusse. Muuda ainult erinevused.':'Eeldatav juhi tööaeg. Palgaarvestusse läheb pärast töö kuupäeva määramist.'}</small>
+        {preview && <strong className="simple-wage-preview" aria-live="polite">{date?'Palgaarvestusse: ':'Eeldatav tasu (ei lisata palgaarvestusse): '}{(preview.minutes / 60).toLocaleString('et-EE', { maximumFractionDigits: 2 })} tundi · {(preview.cents / 100).toLocaleString('et-EE', { style: 'currency', currency: 'EUR' })}</strong>}
         <details className="simple-time-options" open={showTimeOptions} onToggle={e => setShowTimeOptions(e.currentTarget.open)}>
           <summary>Lisavalikud{[workDate ? `kuupäev ${workDate.split('-').reverse().join('.')}` : '', Number(pause) ? `paus ${pause} min` : '', nextDay ? 'lõpp järgmisel päeval' : ''].filter(Boolean).map(text => ` · ${text}`)}</summary>
           <div className="stack top-gap">
