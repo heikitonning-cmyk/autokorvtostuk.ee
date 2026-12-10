@@ -112,7 +112,7 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
               <small className="muted">Tellijale 0 €. Töölise tasu arvestatakse ülal olevast tööpäevast.</small>
               <label>Takistuse põhjus<textarea aria-label={`Objekt ${index+1} takistuse põhjus`} rows={2} maxLength={2000} placeholder="Näiteks ligipääs puudus või ilm takistas tööd" value={j.description} onChange={e=>updateJob(j.id,{description:e.target.value})}/></label>
             </>}
-            {data.jobs.some(old=>old.id===j.id)&&<Link className="button secondary" href={`/manager/jobs/${j.id}/manage`}>Tõsta teisele päevale / kustuta</Link>}<small className="muted">Enne teisele lehele minekut salvesta päeva muudatused.</small>
+            {data.jobs.some(old=>old.id===j.id)&&<Link className="button secondary" href={`/manager/jobs/${j.id}/manage${waiting?'#delete-job':''}`}>{waiting?'Kustuta töö':'Tõsta teisele päevale / kustuta'}</Link>}<small className="muted">Enne teisele lehele minekut salvesta päeva muudatused.</small>
           </div>
         </div>)}</div>
         {!jobs.length&&<p className="muted">Lisa päeva esimene objekt.</p>}
@@ -130,7 +130,7 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
       </section>
       <section className="stack"><div className="day-team-heading"><div><h2>Objektid <span className="count">{jobs.length}</span></h2><p className="muted">Tööajad tellijale. Need ei lisa palgale tunde teist korda.</p></div><button type="button" className="button secondary" onClick={()=>setJobs(list=>[...list,blank(crypto.randomUUID())])}>+ Lisa objekt</button></div>
         {jobs.map((j,index)=><details className="form-card day-object" key={j.id} id={`job-${j.id}`} open={!!waitingJob||!data.jobs.some(old=>old.id===j.id)}><summary>Objekt {index+1} · {j.address||'Uus objekt'}</summary><div className="stack top-gap"><div className="day-team-heading"><h3>Objekt {index+1}</h3>{!data.jobs.some(old=>old.id===j.id)&&<button type="button" className="text-button" onClick={()=>setJobs(list=>list.filter(x=>x.id!==j.id))}>Eemalda</button>}</div>
-          {data.jobs.some(old=>old.id===j.id)&&<Link className="button secondary" href={`/manager/jobs/new?continue=${j.id}`}>+ Lisa järgmine päev</Link>}
+          {!waiting&&data.jobs.some(old=>old.id===j.id)&&<Link className="button secondary" href={`/manager/jobs/new?continue=${j.id}`}>+ Lisa järgmine päev</Link>}
           <label>Aadress<input required maxLength={500} value={j.address} placeholder="Tänav, maja, linn" onChange={e=>updateJob(j.id,{address:e.target.value,site_id:''})}/></label>
           <label>Arve saaja / maksja (vabatahtlik)<input maxLength={200} value={j.payer_name} placeholder="Ettevõtte või inimese nimi" onChange={e=>updateJob(j.id,{payer_name:e.target.value})}/></label>
           <SavedAddress sites={sites} onChoose={s=>updateJob(j.id,{address:s.address||s.name,site_id:s.id})}/>
