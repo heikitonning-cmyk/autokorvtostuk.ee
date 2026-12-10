@@ -23,7 +23,7 @@ function SavedAddress({sites,onChoose}:{sites:DispatchSite[];onChoose:(site:Disp
   const [search,setSearch]=useState(''),[neste,setNeste]=useState(false)
   return <details><summary>Vali salvestatud aadress</summary><div className="stack top-gap"><input aria-label="Otsi aadressi" placeholder="Otsi aadressi" value={search} onChange={e=>setSearch(e.target.value)}/><label className="check-row"><input type="checkbox" checked={neste} onChange={e=>setNeste(e.target.checked)}/> Näita Neste aadresse</label><select aria-label="Salvestatud aadress" value="" onChange={e=>{const site=sites.find(s=>s.id===e.target.value);if(site) onChoose(site)}}><option value="">Vali aadress</option>{visibleDispatchSites(sites,neste,search).map(s=><option key={s.id} value={s.id}>{s.address||s.name}</option>)}</select></div></details>
 }
-export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,continuation,waitingJob}:{data:DayData;employees:DispatchEmployee[];sites:DispatchSite[];requestId:string;newJobId?:string;pricing:PriceSettings;continuation?:{job:DayJob;data:DayData};waitingJob?:any}) {
+export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,continuation,waitingJob,focusJobId}:{data:DayData;employees:DispatchEmployee[];sites:DispatchSite[];requestId:string;newJobId?:string;pricing:PriceSettings;continuation?:{job:DayJob;data:DayData};waitingJob?:any;focusJobId?:string}) {
   const [date,setDate]=useState(data.date)
   const [waiting,setWaiting]=useState(!data.date)
   const [waitingReason,setWaitingReason]=useState(waitingJob?.waiting_reason??'')
@@ -78,7 +78,7 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
     e.preventDefault();setLocalError('')
     try {
       for(const j of jobs) customerPrice(j.customer_pricing,j.planned_time,j.planned_end_time)
-      const payload={waiting,waitingOrigin:!!waitingJob,waitingReason,requestId:draftRequest,...(continuation?{continuation:{sourceId:continuation.job.id,newJobId,sourceUpdatedAt:continuation.job.updated_at}}:{}),expected,day:timePayload(shared),jobs,workers:workers.map(w=>({id:w.id,override:w.override,...timePayload(w.override?w:shared),...(w.is_new?{is_new:true,name:w.name,hourly_rate_cents:rate(w)}:{})}))}
+      const payload={returnJobId:focusJobId,waiting,waitingOrigin:!!waitingJob,waitingReason,requestId:draftRequest,...(continuation?{continuation:{sourceId:continuation.job.id,newJobId,sourceUpdatedAt:continuation.job.updated_at}}:{}),expected,day:timePayload(shared),jobs,workers:workers.map(w=>({id:w.id,override:w.override,...timePayload(w.override?w:shared),...(w.is_new?{is_new:true,name:w.name,hourly_rate_cents:rate(w)}:{})}))}
       const form=new FormData();form.set('date',data.date);form.set('targetDate',waiting?'':date);form.set('payload',JSON.stringify(payload));startTransition(()=>action(form))
     } catch(err){setLocalError((err as Error).message)}
   }} className="stack-lg">
@@ -129,7 +129,7 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
 
       </section>
       <section className="stack"><div className="day-team-heading"><div><h2>Objektid <span className="count">{jobs.length}</span></h2><p className="muted">Tööajad tellijale. Need ei lisa palgale tunde teist korda.</p></div><button type="button" className="button secondary" onClick={()=>setJobs(list=>[...list,blank(crypto.randomUUID())])}>+ Lisa objekt</button></div>
-        {jobs.map((j,index)=><details className="form-card day-object" key={j.id} id={`job-${j.id}`} open={!!waitingJob||!data.jobs.some(old=>old.id===j.id)}><summary>Objekt {index+1} · {j.address||'Uus objekt'}</summary><div className="stack top-gap"><div className="day-team-heading"><h3>Objekt {index+1}</h3>{!data.jobs.some(old=>old.id===j.id)&&<button type="button" className="text-button" onClick={()=>setJobs(list=>list.filter(x=>x.id!==j.id))}>Eemalda</button>}</div>
+        {jobs.map((j,index)=><details className="form-card day-object" key={j.id} id={`job-${j.id}`} open={j.id===focusJobId||!!waitingJob||!data.jobs.some(old=>old.id===j.id)}><summary>Objekt {index+1} · {j.address||'Uus objekt'}</summary><div className="stack top-gap"><div className="day-team-heading"><h3>Objekt {index+1}</h3>{!data.jobs.some(old=>old.id===j.id)&&<button type="button" className="text-button" onClick={()=>setJobs(list=>list.filter(x=>x.id!==j.id))}>Eemalda</button>}</div>
           {!waiting&&data.jobs.some(old=>old.id===j.id)&&<Link className="button secondary" href={`/manager/jobs/new?continue=${j.id}`}>+ Lisa järgmine päev</Link>}
           <label>Aadress<input required maxLength={500} value={j.address} placeholder="Tänav, maja, linn" onChange={e=>updateJob(j.id,{address:e.target.value,site_id:''})}/></label>
           <label>Arve saaja / maksja (vabatahtlik)<input maxLength={200} value={j.payer_name} placeholder="Ettevõtte või inimese nimi" onChange={e=>updateJob(j.id,{payer_name:e.target.value})}/></label>
