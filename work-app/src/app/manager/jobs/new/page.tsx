@@ -24,8 +24,8 @@ export default async function NewJobPage({searchParams}:{searchParams:Promise<Re
     if(sheet) return <div className="page narrow stack"><h1>Saateleht on juba allkirjastatud</h1><p>Allkirjastatud lehele päevi juurde ei lisata. Uue töö jaoks lisa eraldi tööpäev.</p><Link className="button secondary" href="/manager/jobs/new">Lisa uus töö</Link></div>
   }
   const [data,refs,pricing]=await Promise.all([getWorkDay(date),getDispatchReferences(),getPricingSettings()])
-  return <div className="page day-page stack-lg"><div><p className="eyebrow">Tööplaan</p><h1>{source?'Lisa järgmine päev':'Lisa tööpäevale'}</h1>{source&&<p>{source.address} · Iga päeva tunnid eraldi, saateleht ühine.</p>}</div>
-    <details><summary>Ava teine tööpäev</summary><form action="/manager/jobs/new" className="day-date-picker">{sourceId&&<input type="hidden" name="continue" value={sourceId}/>}<label>Kuupäev<input name="date" type="date" required min="2000-01-01" max="2099-12-31" defaultValue={date}/></label><button className="button secondary">Ava päev</button></form></details>
+  return <div className="page day-page stack-lg"><div><p className="eyebrow">Tööplaan</p><h1>{source?'Lisa järgmine päev':'Lisa töö'}</h1>{source&&<p>{source.address} · Iga päeva tunnid eraldi, saateleht ühine.</p>}</div>
+
     <WorkDayForm key={`${date}-${data.day?.revision??0}`} data={data} pricing={pricing} {...refs} requestId={crypto.randomUUID()} newJobId={crypto.randomUUID()} continuation={source&&sourceData?{job:source,data:sourceData}:undefined}/>
   </div>
 }
