@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {addCalendarDays,dayDifference,invoiceBadge,dueLabel,invoiceTotals,invoiceMatches,parseInvoiceAmount,invoiceCustomer,type InvoiceWithJob} from './invoices.ts'
+import {settlement,addCalendarDays,dayDifference,invoiceBadge,dueLabel,invoiceTotals,invoiceMatches,parseInvoiceAmount,invoiceCustomer,type InvoiceWithJob} from './invoices.ts'
 const sample:InvoiceWithJob={job_id:'job',status:'draft',amount_cents:9000,amount_override:false,invoice_number:null,issued_on:null,due_on:null,paid_on:null,version:1,updated_at:'',updated_by:null,job:{id:'job',address:'Vaadi tee 9',object_name:null,planned_date:'2026-11-18',estimated_total:90,customer:{name:'Test tellija'}}}
 test('seven calendar days across month, year and daylight savings boundaries',()=>{
  for(const [from,to] of [['2026-11-19','2026-11-26'],['2026-12-28','2027-01-04'],['2026-03-27','2026-04-03'],['2026-10-23','2026-10-30']]){assert.equal(addCalendarDays(from,7),to);assert.equal(dayDifference(from,to),7)}
@@ -10,7 +10,7 @@ test('seven calendar days across month, year and daylight savings boundaries',()
 test('due today is unpaid, yesterday is overdue, paid invoices never overdue',()=>{
  assert.equal(invoiceBadge({...sample,status:'unpaid',due_on:'2026-11-19'},'2026-11-19').tone,'unpaid')
  assert.equal(invoiceBadge({...sample,status:'unpaid',due_on:'2026-11-18'},'2026-11-19').tone,'overdue')
- assert.equal(invoiceBadge({...sample,status:'paid',due_on:'2026-11-18'},'2026-11-19').tone,'paid')
+ assert.equal(invoiceBadge({...sample,status:'paid',due_on:'2026-11-18'},'2026-11-19').label,'Äpis makstud · ootab kinnitust')
  assert.equal(dueLabel('2026-11-19','2026-11-19'),'Tähtaeg täna')
  assert.equal(dueLabel('2026-11-17','2026-11-19'),'Tähtaeg ületatud 2 päeva')
 })
@@ -38,4 +38,15 @@ test('payer name is displayed and searchable independently of job address and cu
  for(const q of ['teine maksja','Vaadi','Test tellija'])assert.equal(invoiceMatches(i,q),true)
  assert.equal(invoiceCustomer({...i,payer_name:'  '}),'Test tellija')
  assert.equal(sample.job?.address,'Vaadi tee 9')
+})
+test('RIK confirmations require an exact current match and take priority over a local mark',()=>{
+ const rik={number:'M1',amount:9000,local_party:null,local_number:null,issued:'2026-12-01',payment:'PAID',synced:'2026-12-02'}
+ const i={...sample,issued_on:rik.issued,status:'unpaid' as const,rik}
+ assert.equal(settlement(i),'paid')
+ assert.equal(invoiceTotals([i],'2026-12-02').unpaid,0)
+ assert.equal(settlement({...i,amount_cents:9001}),'unpaid')
+ assert.equal(settlement({...i,status:'paid',payer_name:'other'}),'pending')
+ assert.equal(settlement({...i,status:'paid',rik:{...rik,payment:'PARTIALLY_PAID'}}),'partial')
+ assert.equal(settlement({...i,status:'paid',rik:{...rik,payment:'NOT_PAID'}}),'pending')
+ assert.equal(settlement({...i,rik:null}),'unpaid')
 })
