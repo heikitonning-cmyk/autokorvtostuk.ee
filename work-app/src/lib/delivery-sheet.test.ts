@@ -43,3 +43,17 @@ test('26008 regression: 2h15 at 45+15 plus transport is 180, not planned 165',()
  assert.equal(s.rows.reduce((n,r)=>n+r.amount,0),18000)
  assert.equal(s.rows.some(r=>r.label.includes('lõpphinna korrigeerimine')),false)
 })
+
+test('delivery channel and registry code are frozen in the signed data',()=>{
+ const v={...input,deliveryMethod:'einvoice',registryCode:'12345678',email:''}
+ const s=deliverySnapshot(job,settings,v)
+ assert.equal(s.input.registryCode,'12345678')
+ assert.equal(s.input.deliveryMethod,'einvoice')
+ assert.throws(()=>validateSheetInput({...v,registryCode:''}))
+ assert.throws(()=>validateSheetInput({...v,registryCode:'1234567x'}))
+ assert.throws(()=>validateSheetInput({...v,deliveryMethod:'email'}))
+ assert.throws(()=>validateSheetInput({...v,deliveryMethod:'email',email:'bad@x.ee,b@c.ee'}))
+ assert.throws(()=>validateSheetInput({...v,deliveryMethod:'sms'}))
+ assert.equal(validateSheetInput({...v,deliveryMethod:'email',email:'test@example.com',registryCode:''}).email,'test@example.com')
+ assert.equal(validateSheetInput({...input,deliveryMethod:undefined}).deliveryMethod,'later')
+})

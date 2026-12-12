@@ -30,6 +30,6 @@ export function InvoicesView({invoices,today}:{invoices:InvoiceWithJob[];today:s
       </Link>)}
       {!rows.some(i=>i.status===section)&&<p className="empty">{search?'Otsingule vastavaid arveid ei ole.':section==='paid'?'Makstud arveid veel ei ole.':section==='draft'?'Arve tegemist ootavaid töid ei ole.':'Tasumata arveid ei ole.'}</p>}
     </section>)}
-    <p className="muted">Varasema lõpetatud töö arvete jälgimise saad aktiveerida töö detailvaates. Arved koostatakse ja saadetakse e-arveldajas.</p>
+    <p className="muted">Varasema lõpetatud töö arvete jälgimise saad aktiveerida töö detailvaates. Saatmise linnuke ilmub pärast e-arveldaja kinnitust.</p>
   </div>
 }

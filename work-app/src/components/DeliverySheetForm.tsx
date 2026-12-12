@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { sheetDefaults, type SheetJob, type SheetInput, type SheetDayInput, type SavedSheet, type DeliverySnapshot, type Signature } from '@/lib/delivery-sheet'
+import { InvoiceDelivery } from './InvoiceDelivery'
 import { DeliveryInvoiceLine } from './DeliveryInvoiceLine'
 import { SignaturePad } from './SignaturePad'
 import styles from './DeliverySheetForm.module.css'
@@ -15,7 +16,7 @@ function SheetReview({sheet,number}:{sheet:DeliverySnapshot;number?:string}) {
   const {input}=sheet
   return <div className="stack">
     <div><h3>ARVE-SAATELEHT{number?` nr ${number}`:''}</h3><strong>{sheet.supplier.name}</strong><p>Reg. {sheet.supplier.registry} · {sheet.supplier.address}<br/>Tel. {sheet.supplier.phone}</p></div>
-    <div><strong>Tellija / maksja: {input.customer}</strong><p>{input.billingAddress}<br/>{input.contact}{input.email&&` · ${input.email}`}</p></div>
+    <div><strong>Tellija / maksja: {input.customer}</strong>{input.registryCode&&<div>Registrikood {input.registryCode}</div>}<div>{input.deliveryMethod==='einvoice'?'E-arve':input.deliveryMethod==='email'?'Arve e-postiga':'Arve saatmine eraldi'}</div><p>{input.billingAddress}<br/>{input.contact}{input.email&&` · ${input.email}`}</p></div>
     <div><strong>{sheet.object}</strong>{sheet.address!==sheet.object&&<p>{sheet.address}</p>}<p>{sheet.description}</p></div>
     {sheet.days? <div className="stack">{sheet.days.map(day=><div className="day-pay-row" key={day.jobId}><strong>{day.input.date.split('-').reverse().join('.')} · {day.pricing.non_billable?'Tühisõit':`${day.input.start}–${day.input.end}${day.input.nextDay?' (+1 päev)':''}`}</strong><span>{Math.floor(day.minutes/60)} h {day.minutes%60} min</span><strong>{money(day.total)}</strong></div>)}<p>Kokku {Math.floor(sheet.minutes/60)} h {sheet.minutes%60} min · Masin {sheet.vehicle}</p></div>:
       <p><strong>{input.date.split('-').reverse().join('.')} · {input.start}–{input.end}{input.nextDay?' (+1 päev)':''}</strong><br/>Tööaeg {Math.floor(sheet.minutes/60)} h {sheet.minutes%60} min · Masin {sheet.vehicle}</p>}
@@ -24,7 +25,7 @@ function SheetReview({sheet,number}:{sheet:DeliverySnapshot;number?:string}) {
     <small>Hind vastavalt töö hinnastusele. See saateleht ei märgi arvet esitatuks ega tasutuks.</small>
   </div>
 }
-export function DeliverySheetForm({job,jobs=[job],initial}:{job:SheetJob;jobs?:SheetJob[];initial:SavedSheet|null}) {
+export function DeliverySheetForm({job,jobs=[job],initial,manager=false}:{manager?:boolean;job:SheetJob;jobs?:SheetJob[];initial:SavedSheet|null}) {
   const router=useRouter()
   const [input,setInput]=useState<SheetInput>(()=>sheetDefaults(job)),[open,setOpen]=useState(false)
   const [days,setDays]=useState<SheetDayInput[]>(()=>jobs.map(j=>({jobId:j.id,...sheetDefaults(j)})))
@@ -34,7 +35,7 @@ export function DeliverySheetForm({job,jobs=[job],initial}:{job:SheetJob;jobs?:S
   const savedUnsigned=saved?.snapshot.input.withoutSignature===true
   const [signature,setSignature]=useState<Signature>([]),[confirmed,setConfirmed]=useState(false)
   const [error,setError]=useState(''),[busy,setBusy]=useState(false)
-  const change=<K extends keyof SheetInput>(key:K,value:SheetInput[K])=>{setInput(s=>({...s,[key]:value}));setPreview(null);setSignature([]);setConfirmed(false);setError('')}
+  const change=<K extends keyof SheetInput>(key:K,value:SheetInput[K])=>{setInput(s=>({...s,...(key==='customer'?{registryCode:'',email:'',billingAddress:''}:{}),[key]:value}));setPreview(null);setSignature([]);setConfirmed(false);setError('')}
   const changeDay=(id:string,patch:Partial<SheetDayInput>)=>{setDays(list=>list.map(d=>d.jobId===id?{...d,...patch}:d));setPreview(null);setSignature([]);setConfirmed(false);setError('')}
   async function submit(action:'preview'|'sign') {
     setBusy(true);setError('')
@@ -49,6 +50,7 @@ export function DeliverySheetForm({job,jobs=[job],initial}:{job:SheetJob;jobs?:S
     <div className="day-team-heading"><h2>{saved?`Saateleht nr ${saved.sheet_number}`:'Saateleht ja tellija allkiri'}</h2>{saved&&<strong>{money(saved.snapshot.total)}</strong>}</div>
     <p>{saved?(savedUnsigned?'Salvestatud ilma tellija allkirjata':`Allkirjastatud · ${saved.snapshot.input.signer}`):'Sisesta tegelik tööaeg ja sõit. Tellija kinnitab telefoni ekraanil sõrmega.'}</p>
     <button type="button" className="button secondary wide" aria-expanded={open} onClick={()=>setOpen(!open)}>{open?'Peida saateleht':saved?'Vaata salvestatud saatelehte':'Täida saateleht'}</button>
+    {saved&&!savedUnsigned&&<InvoiceDelivery jobId={saved.job_id} manager={manager} input={saved.snapshot.input} total={saved.snapshot.total}/>}
     {open&&(saved?<><SheetReview sheet={saved.snapshot} number={saved.sheet_number}/><DeliveryInvoiceLine number={saved.sheet_number} total={saved.snapshot.total}/>{!savedUnsigned&&<><strong>Tellija allkiri: {saved.snapshot.input.signer}</strong><svg className={styles.signature} viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="Tellija salvestatud allkiri"><SignatureImage value={saved.signature}/></svg></>}<small>{savedUnsigned?'Salvestatud ilma tellija allkirjata':'Allkirjastatud'} {new Date(saved.signed_at).toLocaleString('et-EE',{timeZone:'Europe/Tallinn'})}. Salvestatud lehe andmed on lukustatud.</small></>:preview?<>
       <SheetReview sheet={preview}/>
       <button type="button" disabled={busy} className="button secondary" onClick={()=>{setPreview(null);setSignature([]);setConfirmed(false);setError('')}}>Tagasi andmeid muutma</button>
@@ -61,7 +63,12 @@ export function DeliverySheetForm({job,jobs=[job],initial}:{job:SheetJob;jobs?:S
     </>:<form className="stack" onSubmit={e=>{e.preventDefault();submit('preview')}}>
       <fieldset disabled={busy} className={styles.fields}>
         <label>Tellija / maksja<input required maxLength={300} value={input.customer} onChange={e=>change('customer',e.target.value)}/></label>
-        <details><summary>Tellija kontaktandmed</summary><div className="stack top-gap"><label>Tellija aadress<input maxLength={300} value={input.billingAddress} onChange={e=>change('billingAddress',e.target.value)}/></label><label>Telefon / kontaktisik<input maxLength={300} value={input.contact} onChange={e=>change('contact',e.target.value)}/></label><label>E-post<input type="email" maxLength={300} value={input.email} onChange={e=>change('email',e.target.value)}/></label></div></details>
+        <label>Maksja registrikood{input.deliveryMethod!=='einvoice'?' (ettevõttel)':''}<input inputMode="numeric" pattern="[0-9]{8}" placeholder="8 numbrit" required={input.deliveryMethod==='einvoice'} maxLength={8} value={input.registryCode??''} onChange={e=>change('registryCode',e.target.value)}/></label>
+        <label>Kuhu saata arve?<select value={input.deliveryMethod??'later'} onChange={e=>change('deliveryMethod',e.target.value as SheetInput['deliveryMethod'])}>
+          <option value="later">Otsustan hiljem</option><option value="email">E-postile (PDF)</option><option value="einvoice">E-arve</option>
+        </select></label>
+        {input.deliveryMethod==='einvoice'?<small>Enne saatmist kontrollime e-arve võimalust maksja registrikoodi järgi.</small>:<label>{input.deliveryMethod==='email'?'Arve saaja e-post':'Kontaktmeil (valikuline)'}<input type="email" autoCapitalize="none" required={input.deliveryMethod==='email'} maxLength={254} value={input.email} onChange={e=>change('email',e.target.value)}/></label>}
+        <details><summary>Tellija kontaktandmed</summary><div className="stack top-gap"><label>Tellija aadress<input maxLength={300} value={input.billingAddress} onChange={e=>change('billingAddress',e.target.value)}/></label><label>Telefon / kontaktisik<input maxLength={300} value={input.contact} onChange={e=>change('contact',e.target.value)}/></label></div></details>
         {multiple?<div className="stack">{days.map((day,index)=><div className="form-card stack" key={day.jobId}>
           <h3>{index+1}. päev · {day.date.split('-').reverse().join('.')}</h3>
           {jobs.find(j=>j.id===day.jobId)?.customer_pricing?.non_billable?<p>Tühisõit · 0 € · tellija tööaega ei arvestata.</p>:<><div className={styles.times}><label>Tegelik algus<input required type="time" value={day.start} onChange={e=>changeDay(day.jobId,{start:e.target.value})}/></label><label>Tegelik lõpp<input required type="time" value={day.end} onChange={e=>changeDay(day.jobId,{end:e.target.value})}/></label></div>
