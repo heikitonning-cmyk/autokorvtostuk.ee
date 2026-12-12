@@ -1,6 +1,7 @@
 import { validDate } from './payroll.ts'
 export type InvoiceState='draft'|'unpaid'|'paid'
 export type TrackedInvoice={
+  receipt?:{state:string;sent_at:string|null;method:string;invoice_number:string}|null;
   payer_name?:string|null;job_id:string;status:InvoiceState;amount_cents:number|null;amount_override:boolean;invoice_number:string|null
   issued_on:string|null;due_on:string|null;paid_on:string|null;version:number;updated_at:string;updated_by:string|null
 }

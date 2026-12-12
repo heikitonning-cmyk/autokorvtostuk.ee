@@ -21,6 +21,6 @@ export async function JobDeliverySheet({job,manager=false}:{job:SheetJob&{status
       {jobs.length>1&&<p className="muted">Iga päeva palgatunnid on eraldi. Saatelehel on kõik {jobs.length} päeva koos.</p>}
       {manager&&data&&<small className="muted">Saateleht on salvestatud. Uue päeva jaoks lisa uus töö.</small>}
     </section>
-    <DeliverySheetForm job={root} jobs={jobs} initial={data as SavedSheet|null}/>
+    <DeliverySheetForm manager={manager} job={root} jobs={jobs} initial={data as SavedSheet|null}/>
   </>
 }
