@@ -70,9 +70,9 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
     try {
       const times=driverDayFromJobs(submittedJobs.map(j=>{const t=actualTimes.get(j.id);return t?{...j,planned_time:t.start,planned_end_time:t.end}:j}),w.id,buffer)
       return {...w,...times,override:true}
-    } catch(e){automaticError=(e as Error).message;return w}
+    } catch(e){automaticError=(e as Error).message;return {...w,start:'',end:'',override:true}}
   })
-  const dayTime=workers.length===1&&autoTimes[workers[0].id]!=null?workers[0]:shared
+  const dayTime=workers.length===1&&workers[0].override?workers[0]:shared
   const [localError,setLocalError]=useState('')
   const [draftRequest]=useState(requestId)
   const [expected]=useState(()=>dayExpected(data))
@@ -133,9 +133,13 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
             <label>Juht<select value={j.driver_employee_id} onChange={e=>assignDriver(j,e.target.value)}><option value="">Määran hiljem</option>{employees.filter(e=>e.active||workers.some(w=>w.id===e.id)).map(e=><option key={e.id} value={e.id}>{e.name}</option>)}{workers.filter(w=>w.is_new).map(w=><option key={w.id} value={w.id}>{workerName(w)}</option>)}</select></label>
             {worker&&<div className="stack">
               <label className="check-row"><input type="checkbox" checked={autoTimes[worker.id]===45} onChange={e=>setAutoTimes(old=>({...old,[worker.id]:e.target.checked?45:0}))}/>Lisa juhile sõiduaeg −45 / +45 min</label>
-              {automaticError?<small className="muted">{automaticError}</small>:<strong>{workerName(worker)}: {(worker.override?worker:shared).start}–{(worker.override?worker:shared).end} · {paid?hours(paid.minutes):'—'} · {paid?euros(paid.cents):'—'}</strong>}
-              <small className="muted">{autoTimes[worker.id]!=null?'Juhi aeg uueneb tööaja muutmisel. Mitme objekti korral arvestatakse päeva esimest algust ja viimast lõppu.':'Salvestatud juhi tööaeg. Automaatseks arvutuseks kasuta sõiduaja linnukest.'}</small>
-              <details><summary>Täpsusta juhi aega või pausi</summary><div className="stack top-gap"><TimeInputs prefix={workerName(worker)} value={worker.override?worker:shared} onChange={value=>manualTime(worker,value)}/><button type="button" className="text-button" onClick={()=>setAutoTimes(old=>({...old,[worker.id]:0}))}>Kasuta töö algust ja lõppu</button></div></details>
+              <TimeInputs prefix={workerName(worker)} value={worker.override?worker:shared} onChange={value=>manualTime(worker,value)}/>
+              {paid&&<div aria-live="polite"><strong>{workerName(worker)} · {hours(paid.minutes)} · {euros(paid.cents)}</strong></div>}
+              {autoTimes[worker.id]==null&&<div className="row-between">
+                <small className="muted">Juhi aeg on määratud käsitsi.</small>
+                <button type="button" className="text-button" onClick={()=>setAutoTimes(old=>({...old,[worker.id]:0}))}>Kasuta töö algust ja lõppu</button>
+              </div>}
+              {submittedJobs.filter(job=>job.driver_employee_id===worker.id).length>1&&<div className="muted">Juhi tööaeg kehtib kogu päeva kohta.</div>}
             </div>}
             <label>Tööülesanne kasutajale<textarea rows={2} maxLength={2000} value={j.description} onChange={e=>updateJob(j.id,{description:e.target.value})}/></label>
             <details><summary>Transport, km ja hind tellijale · {total==null?'määramata':euros(total)}</summary><div className="top-gap">{actual?<CustomerPriceSummary job={{...j,actual_work_time:actual}}/>:j.customer_pricing.non_billable?<p>Tellijale 0 € · arvet ei esitata</p>:<CustomerPriceFields value={j.customer_pricing} start={j.planned_time} end={j.planned_end_time} onChange={value=>updateJob(j.id,{customer_pricing:value})}/>}</div></details>
@@ -154,7 +158,7 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
       })}
       <button type="button" className="button secondary" onClick={()=>setJobs(list=>list.some(j=>!savedIds.has(j.id)&&unusedJobDraft(j,defaultCustomerPricing(pricing)))?list:[...list,blank(crypto.randomUUID())])}>+ Lisa objekt</button>
       <details className="form-card"><summary>Päeva ühine tööaeg ja teised töölised</summary><div className="stack top-gap">
-        <TimeInputs prefix="Tööpäeva" value={shared} onChange={value=>{setShared(value);setWorkers(list=>applySharedTime(list,value));setAutoTimes({})}}/>
+        <TimeInputs prefix="Tööpäeva" value={dayTime} onChange={value=>{const {start,end,pause,overnight}=value;const next={start,end,pause,overnight};setShared(next);setWorkers(list=>applySharedTime(list,next));setAutoTimes({})}}/>
         <div className="day-worker-choices">{employees.filter(e=>e.active||workers.some(w=>w.id===e.id)).map(e=><label className="day-worker-chip" key={e.id}><input type="checkbox" checked={workers.some(w=>w.id===e.id)} onChange={event=>{
           if(event.target.checked)setWorkers(list=>[...list,{id:e.id,...shared,override:false}])
           else {setWorkers(list=>list.filter(w=>w.id!==e.id));setJobs(list=>list.map(j=>j.driver_employee_id===e.id?{...j,driver_employee_id:''}:j))}
