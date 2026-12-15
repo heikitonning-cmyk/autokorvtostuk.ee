@@ -1,0 +1,3 @@
+[functions.job-invoice]
+verify_jwt = true
+entrypoint = "./functions/job-invoice/index.js"

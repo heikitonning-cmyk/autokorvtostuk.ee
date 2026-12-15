@@ -1,11 +1,38 @@
 import { validDate } from './payroll.ts'
 export type InvoiceState='draft'|'unpaid'|'paid'
+export type InvoiceDeliveryReceipt={state:string;sent_at:string|null;method:string;invoice_number:string;failure_stage?:string|null;failure_message?:string|null}
 export type TrackedInvoice={
   recipient_sheet?:string|null;recipient_email?:string|null;recipient_code?:string|null;
   rik?:{number:string;amount:number;local_number:string|null;local_party:string|null;issued:string|null;payment:string;synced:string}|null;
-  receipt?:{state:string;sent_at:string|null;method:string;invoice_number:string}|null;
+  receipt?:InvoiceDeliveryReceipt|null;
   payer_name?:string|null;job_id:string;status:InvoiceState;amount_cents:number|null;amount_override:boolean;invoice_number:string|null
   issued_on:string|null;due_on:string|null;paid_on:string|null;version:number;updated_at:string;updated_by:string|null
+}
+export function invoiceDeliveryStatus(receipt:InvoiceDeliveryReceipt):{tone:'success'|'pending'|'danger';heading:string;detail:string} {
+  if(receipt.state==='sent'&&receipt.sent_at&&Number.isFinite(Date.parse(receipt.sent_at))) {
+    return {tone:'success',heading:`Arve ${receipt.invoice_number} saadetud`,detail:`${receipt.method==='email'?'e-post':'e-arve'} · ${new Date(receipt.sent_at).toLocaleString('et-EE',{timeZone:'Europe/Tallinn'})}`}
+  }
+  if(receipt.state==='sending') return {tone:'pending',heading:'Arve saatmine on pooleli.',detail:'Saatmine on käivitatud. Tulemus ei ole veel kinnitatud.'}
+  const stage=receipt.failure_stage??''
+  const headings:Record<string,string>={
+    client_create:'Arve loomine jäi pooleli kliendi lisamisel.',
+    client_verify:'Arve loomine jäi pooleli kliendi lisamisel.',
+    invoice_prepare:'Arve andmete ettevalmistamine ei õnnestunud.',
+    invoice_create:'Arve loomise tulemust ei õnnestunud kinnitada.',
+    invoice_verify:'Arve andmete kontrollimine ei õnnestunud.',
+    invoice_register:'Arve kinnitamine e-arveldajas jäi pooleli.',
+    registration_verify:'Arve kinnitamist ei õnnestunud kontrollida.',
+    delivery_options:'Arve saatmisvõimalust ei õnnestunud kinnitada.',
+    invoice_deliver:'Arve saatmise tulemust ei õnnestunud kinnitada.',
+  }
+  const knownStage=Object.hasOwn(headings,stage)
+  const reason=typeof receipt.failure_message==='string'?receipt.failure_message.trim().slice(0,500):''
+  const beforeInvoice=['client_create','client_verify','invoice_prepare'].includes(stage)
+  return {
+    tone:'danger',
+    heading:knownStage?headings[stage]:'Arve saatmise tulemus vajab kontrollimist.',
+    detail:[reason||(knownStage?'E-arveldaja ei kinnitanud toimingut.':'Varasema katse täpne veateade ei salvestunud.'),beforeInvoice?'Arve loomist e-arveldajas ei alustatud.':''].filter(Boolean).join(' '),
+  }
 }
 export type InvoiceWithJob=TrackedInvoice&{job:{id:string;address:string|null;object_name:string|null;planned_date:string|null;estimated_total:number|null;customer:{name:string}|null;website_booking_details?:{name?:string;customerName?:string;customer_name?:string;contact_name?:string}|null}|null}
 export function addCalendarDays(date:string,days:number):string {
@@ -63,3 +90,4 @@ export function parseInvoiceAmount(value:string):number {
   if(amount>99999999999) throw new Error('Arve summa on liiga suur.')
   return amount
 }
+

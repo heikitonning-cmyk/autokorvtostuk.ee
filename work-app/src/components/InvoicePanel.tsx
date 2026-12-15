@@ -5,6 +5,7 @@ import { euros,tallinnDate } from '@/lib/payroll'
 import { InvoiceBadge } from './InvoiceBadge'
 import { InvoiceForm } from './InvoiceForm'
 import { InvoiceDelivery } from './InvoiceDelivery'
+import { InvoiceDeliveryStatus } from './InvoiceDeliveryStatus'
 
 export function InvoicePanel({invoice,sheet,payer,job}:{invoice:TrackedInvoice;sheet?:Pick<SavedSheet,'sheet_number'|'snapshot'>|null;payer?:string;job?:InvoiceRecipientJob}) {
   const today=tallinnDate()
@@ -23,7 +24,7 @@ export function InvoicePanel({invoice,sheet,payer,job}:{invoice:TrackedInvoice;s
       <strong>{(sendable?input.customer:invoice.payer_name)||input?.customer||payer}</strong>
       {sheet&&<div className="muted">Saateleht nr {sheet.sheet_number}</div>}
     </div>
-    {invoice.receipt&&invoice.receipt.state!=='sent'?<p role="status">Saatmine vajab kontrolli. Topeltsaatmine on blokeeritud.</p>
+    {invoice.receipt&&invoice.receipt.state!=='sent'?<InvoiceDeliveryStatus receipt={invoice.receipt}/>
       :sendable&&sheet&&input?<InvoiceDelivery key={invoice.version} jobId={invoice.job_id} manager input={{...input,email:recipient?.email||'',registryCode:input.registryCode}} initialCode={recipient?.registryCode} total={sheet.snapshot.total}/>
       :<InvoiceBadge invoice={invoice} today={today}/>}
     <details>
