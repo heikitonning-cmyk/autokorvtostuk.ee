@@ -45,14 +45,14 @@ export default async function WorkerPage({params,searchParams}:{params:Promise<{
       </form>
       {period.error?<p className="alert danger" role="alert">{period.error}</p>:<>
         <p className="muted">{period.from||period.to?`${period.from?dateLabel(period.from):'Algusest'} – ${period.to?dateLabel(period.to):'tänaseni ja edasi'}`:'Kõik sisestatud tööpäevad'}. Arvestus tööpäeva kuupäeva järgi.</p>
-        <div className="payroll-balance-grid"><div><span>Tööpäevi</span><strong>{selected.days}</strong></div><div><span>Tunde perioodil</span><strong>{hours(selected.minutes)}</strong></div><div><span>Teenitud perioodil</span><strong>{euros(selected.cents)}</strong></div></div>
-        {period.from>today?<p>Valitud ajavahemik on tulevikus. Plaanitud töötasu ei lähe veel jääki.</p>:<div className="payroll-balance-grid">
+        <div className="payroll-balance-grid"><div><span>Tööpäevi</span><strong>{selected.days}</strong></div><div><span>Tunde perioodil</span><strong>{hours(selected.minutes)}</strong></div><div><span>{planned.minutes?'Koos plaaniga':'Teenitud perioodil'}</span><strong>{euros(selected.cents)}</strong></div></div>
+        <div className="payroll-balance-grid">
           <div><span>Algjääk</span><strong>{euros(opening)}</strong></div>
           <div><span>Makstud perioodil</span><strong>{euros(paid)}</strong></div>
-          <div className={closing<0?'payroll-advance':'payroll-due'}><span>{closing<0?'Ettemaks':'Saada'} {dateLabel(cutoff)}</span><strong>{euros(Math.abs(closing))}</strong></div>
-        </div>}
-        {period.from<=today&&<div className="muted">Lõppjääk = algjääk + teenitud tasu − maksed maksekuupäeva järgi.</div>}
-        {planned.minutes>0&&<div className="muted">Tulevased tööd eraldi · {hours(planned.minutes)} · {euros(planned.cents)}. Need ei sisaldu palgajäägis.</div>}
+          <div className={closing<0?'payroll-advance':'payroll-due'}><span>{closing<0?'Ettemaks':cutoff>today?'Prognoos':'Saada'} {dateLabel(cutoff)}</span><strong>{euros(Math.abs(closing))}</strong></div>
+        </div>
+        <div className="muted">Lõppjääk = algjääk + perioodi tasu − perioodi maksed.</div>
+        {planned.minutes>0&&<div className="muted">Sellest plaanitud · {hours(planned.minutes)} · {euros(planned.cents)}.</div>}
         {!!selected.running&&<p className="muted">Lõpetamata ajakirjeid: {selected.running}. Nende tunnid ja tasu lisanduvad pärast lõpetamist.</p>}
       </>}
       <small className="muted">Ajavahemik ei muuda kogu palgajääki ega maksete ajalugu.</small>
