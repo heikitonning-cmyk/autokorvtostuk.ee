@@ -58,7 +58,7 @@ test('invoice Gmail credentials have one separate service-only Vault entry', asy
   await t.test('missing new connection returns null and never falls back to the old AI credential', async () => {
     assert.equal(await service(read), null)
     assert.equal((await db.query("select name from vault.secrets where name='ek_invoice_google_refresh'")).rows.length, 0)
-    assert.equal((await db.query('select count(*)::int as count from vault.secrets')).rows[0].count, 1)
+    assert.equal((await db.query<{ count: number }>('select count(*)::int as count from vault.secrets')).rows[0].count, 1)
   })
 
   await t.test('an authenticated service write returns only saved; reads return the new token', async () => {
@@ -76,7 +76,7 @@ test('invoice Gmail credentials have one separate service-only Vault entry', asy
       assert.equal(await service(() => write(token)), 'saved')
       assert.equal((await stored()).id, first.id)
     }
-    assert.equal((await db.query('select count(*)::int as count from vault.secrets')).rows[0].count, 2)
+    assert.equal((await db.query<{ count: number }>('select count(*)::int as count from vault.secrets')).rows[0].count, 2)
     assert.equal((await db.query<{ secret: string }>("select secret from vault.secrets where name='ek_ai_google_refresh'")).rows[0].secret, 'fake-legacy-token-stays-private')
   })
 

@@ -22,6 +22,8 @@ Omanik ühendab teavituste Gmaili tööäpi **Seaded → Assistendi arveülesand
 
 Olemasoleva Google OAuthi kliendi lubatud tagasisuunamisaadressides peab olema täpselt `https://app.autokorvtostuk.ee/api/invoice-assistant/google/callback`. Google’i kliendi ID ja saladus jäävad Supabase’i serverisse. Uus voog küsib ainult Gmaili saatmise ja lugemise õigust. PKCE ning kümneminutiline omaniku sessiooniga seotud `HttpOnly`, `Secure`, `SameSite=Lax` küpsis kaitsevad tagasisuunamist. Callback eemaldab küpsise ja Google’i koodi brauseri aadressilt ning kontrollib uuesti omaniku õigust.
 
+Google’i nõusolekuvaate avalikud kirjeldused on tööäpi `/about`, `/privacy` ja `/terms` lehtedel. Püsivaks ühenduseks kontrolli Google Auth Platformi avaldamisolekut: External/Testing Gmaili volitus aegub seitsme päevaga. Enne lõplikku ühendamist lõpeta nõutud rakenduse teave ja kontrolli sobivat tootmisolekut; see ei muuda tööäpi omaniku- ja rollipiiranguid.
+
 `fin_google_config`, `fin_google_status` ja `fin_google_connect` on eraldatud arve täitmisest. Ühendamisel kinnitab Google’i profiil täpse postkasti `autokorvtostuk@gmail.com`; teise konto volitust ei salvestata. Teenuse rolliga piiratud `ek_invoice_google_token` hoiab uut volitust Vaulti eraldi võtmes `ek_invoice_google_refresh`. Vana Google’i ühendust ei kirjutata üle. Google’i ühendamine ei saada arvet ega aktiveeri arveautomaatikat.
 
 Ülesande link avab `/assistant/invoices/:id#<volitus>` lehe. Volitus on juhuslik 256-bitine väärtus, millest andmebaasis hoitakse ainult SHA256 räsi. Leht eemaldab fragmendi aadressiribalt ja hoiab seda ainult mälus. Lehe avamine ei saada arvet: Assistent vaatab kinnitatud andmeid ja käivitab eraldi täitmisnupu. Ülesanne aegub nelja tunniga; kuupäeva või kinnitatud äriandmete muutumine peatab täitmise.
@@ -36,7 +38,7 @@ Rikete puhul eristatakse teavituse viga ja arve täitmise viga. Teadmata tulemus
 
 ## Õigused ja olemasolevad andmed
 
-Platvormi JWT-kontroll jääb sisse. Funktsioon kontrollib lisaks Supabase Authist kasutaja tegelikku isikut ning olemasolevast kasutajate tabelist aktiivset juhataja rolli. Saatmisõigus jääb senisele omanikule; teistele kasutajatele uusi õigusi ei anta.
+Funktsiooni `job-invoice` platvormi JWT-kontroll jääb sisse. Funktsioon kontrollib lisaks Supabase Authist kasutaja tegelikku isikut ning olemasolevast kasutajate tabelist aktiivset juhataja rolli. Saatmisõigus jääb senisele omanikule; teistele kasutajatele uusi õigusi ei anta. Avaliku `invoice-assistant` töölehe täitmist kaitseb eelpool kirjeldatud piiratud ühekordne volitus.
 
 RIK-i ja Fixie ühendus kasutab sama Supabase'i projekti olemasolevaid serveri saladusi. Ühenduse võtmeid ei saadeta brauserisse. Olemasolevad `job_invoices`, `job_delivery_sheets`, `job_invoice_delivery` ja `ai_manager.finance_docs` kirjed ning kinnituse versiooni- ja topeltarvekontrollid jäävad kasutusse.
 

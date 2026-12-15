@@ -1,4 +1,5 @@
 'use client'
+import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 
 type Status={ready:boolean;error?:string}
@@ -49,5 +50,6 @@ export function InvoiceAssistantSettings({result}:{result?:string}) {
     {message&&<p className="alert danger" role="alert">{message}</p>}
     <div><button type="button" className="button secondary" disabled={busy} onClick={()=>void connect()}>{busy?'Suunan Google’isse…':'Ühenda Gmail'}</button></div>
     <p className="muted">See seadistus ühendab teavituste postkasti. Arveautomaatika aktiveerimine toimub eraldi.</p>
+    <small><Link href="/privacy">Google’i ühenduse andmekasutus ja privaatsus</Link></small>
   </section>
 }
