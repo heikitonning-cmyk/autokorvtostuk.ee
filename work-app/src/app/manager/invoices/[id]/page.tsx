@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
+import { InvoiceDelivery } from '@/components/InvoiceDelivery'
 import { DeliveryInvoiceLine } from '@/components/DeliveryInvoiceLine'
 import { notFound } from 'next/navigation'
 import { requireUser } from '@/lib/session'
@@ -29,6 +30,7 @@ export default async function InvoicePage({params}:{params:Promise<{id:string}>}
       <small className="muted" style={{display:'block',overflowWrap:'anywhere'}}>Töö ID: {id}</small>
     </section>
     {sheet&&<section className="detail-card stack"><h2>Arve saatelehe alusel</h2><DeliveryInvoiceLine number={sheet.sheet_number} total={sheet.snapshot.total}/><Link href={`/manager/jobs/${id}`}>Ava saateleht nr {sheet.sheet_number}</Link></section>}
+    {sheet&&<InvoiceDelivery jobId={id} manager input={sheet.snapshot.input} total={sheet.snapshot.total}/>}
     <section className="form-card"><InvoiceForm key={invoice.version} invoice={invoice} today={today} defaultPayer={invoiceCustomer({...invoice,job} as InvoiceWithJob)==='Tellija määramata'?'':invoiceCustomer({...invoice,job} as InvoiceWithJob)}/></section>
     <details className="detail-card invoice-history"><summary>Muudatuste ajalugu ({history.length})</summary>
       <div className="stack top-gap">{history.map(event=><div key={event.id} className="invoice-history-row">
