@@ -19,17 +19,51 @@ const messages = {
   task_invalid: "Assistendi arveülesande kinnitatud andmed on puudulikud.",
   notification_unknown: "Assistendi teavituse saatmise tulemus vajab kontrollimist. Automaatset kordussaatmist ei tehtud.",
 };
+const diagnosticStages = new Set(["mailbox_rpc", "token", "profile"]);
+const diagnosticFailures = new Set(["network", "timeout", "rpc", "invalid_response", "response_too_large"]);
+const googleReasons = new Set([
+  "invalid_grant", "invalid_client", "unauthorized_client", "invalid_scope", "insufficient_scope", "unsupported_grant_type",
+  "authError", "insufficientPermissions", "accessNotConfigured", "forbidden", "notFound", "rateLimitExceeded",
+  "quotaExceeded", "dailyLimitExceeded", "backendError", "UNAUTHENTICATED", "PERMISSION_DENIED",
+  "RESOURCE_EXHAUSTED", "UNAVAILABLE", "INVALID_ARGUMENT",
+]);
 
 class MailError extends Error {
-  constructor(code) {
+  constructor(code, details = {}) {
     super(messages[code]);
     this.code = code;
+    this.details = {
+      ...(diagnosticStages.has(details.stage) ? { stage: details.stage } : {}),
+      ...(Number.isInteger(details.http_status) && details.http_status >= 100 && details.http_status <= 599 ? { http_status: details.http_status } : {}),
+      ...(googleReasons.has(details.reason) ? { reason: details.reason } : {}),
+      ...(diagnosticFailures.has(details.failure) ? { failure: details.failure } : {}),
+    };
   }
 }
 
 function safeError(error) {
   const code = error instanceof MailError ? error.code : "mail_unavailable";
-  return { code, error: messages[code] };
+  const details = error instanceof MailError ? error.details : {};
+  const diagnostic = [
+    details.stage && "etapp " + details.stage,
+    details.http_status && "HTTP " + details.http_status,
+    details.reason,
+    details.failure,
+  ].filter(Boolean).join("; ");
+  return { code, error: (messages[code] + (diagnostic ? " Kontroll: " + diagnostic + "." : "")).slice(0, 500), ...details };
+}
+
+function safeGoogleReason(value) {
+  const candidates = [
+    typeof value?.error === "string" ? value.error : undefined,
+    ...(Array.isArray(value?.error?.errors) ? value.error.errors.slice(0, 10).map(item => item?.reason) : []),
+    value?.error?.status,
+  ];
+  return candidates.find(reason => typeof reason === "string" && googleReasons.has(reason));
+}
+
+function networkFailure(error) {
+  return ["TimeoutError", "AbortError"].includes(error?.name) ? "timeout" : "network";
 }
 
 function taskIdentity(id) {
@@ -81,9 +115,12 @@ function approvedTask(task) {
   };
 }
 
-async function json(response) {
-  if (!response.ok || !response.body || Number(response.headers.get("content-length")) > maxResponseBytes) {
-    throw new MailError("mail_unavailable");
+async function json(response, stage) {
+  const details = { stage, http_status: response.status };
+  if (!response.body) throw new MailError("mail_unavailable", { ...details, failure: "invalid_response" });
+  if (Number(response.headers.get("content-length")) > maxResponseBytes) {
+    await response.body.cancel().catch(() => {});
+    throw new MailError("mail_unavailable", { ...details, failure: "response_too_large" });
   }
   const reader = response.body.getReader();
   const chunks = [];
@@ -95,10 +132,13 @@ async function json(response) {
       length += value.byteLength;
       if (length > maxResponseBytes) {
         await reader.cancel().catch(() => {});
-        throw new MailError("mail_unavailable");
+        throw new MailError("mail_unavailable", { ...details, failure: "response_too_large" });
       }
       chunks.push(value);
     }
+  } catch (error) {
+    if (error instanceof MailError) throw error;
+    throw new MailError("mail_unavailable", { ...details, failure: networkFailure(error) });
   } finally {
     reader.releaseLock();
   }
@@ -108,38 +148,52 @@ async function json(response) {
     body.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  const result = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body));
-  if (!result || typeof result !== "object" || Array.isArray(result)) throw new MailError("mail_unavailable");
+  let result;
+  try { result = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body)); }
+  catch { throw new MailError("mail_unavailable", { ...details, failure: "invalid_response" }); }
+  if (!result || typeof result !== "object" || Array.isArray(result)) throw new MailError("mail_unavailable", { ...details, failure: "invalid_response" });
+  // Error descriptions/messages can contain credentials or private account data.
+  // Only a fixed reason code is retained from a bounded error JSON response.
+  if (!response.ok) throw new MailError("mail_unavailable", { ...details, reason: safeGoogleReason(result) });
   return result;
+}
+
+async function fetchJson(fetchImpl, url, options, stage) {
+  let response;
+  try { response = await fetchImpl(url, options); }
+  catch (error) { throw new MailError("mail_unavailable", { stage, failure: networkFailure(error) }); }
+  return json(response, stage);
 }
 
 async function authorizedClient({ env, rpc, fetchImpl = fetch }) {
   const id = env("EK_GOOGLE_CLIENT_ID");
   const secret = env("EK_GOOGLE_CLIENT_SECRET");
   if (!id || !secret) throw new MailError("mail_not_configured");
-  const refresh = await rpc("ek_ai_google_mailbox", { p_mailbox: sender });
-  if (typeof refresh !== "string" || !refresh) throw new MailError("mail_not_connected");
-  const token = await json(await fetchImpl("https://oauth2.googleapis.com/token", {
+  let refresh;
+  try { refresh = await rpc("ek_ai_google_mailbox", { p_mailbox: sender }); }
+  catch (error) { throw new MailError("mail_unavailable", { stage: "mailbox_rpc", failure: "rpc", http_status: error?.http_status ?? error?.status }); }
+  if (typeof refresh !== "string" || !refresh) throw new MailError("mail_not_connected", { stage: "mailbox_rpc" });
+  const token = await fetchJson(fetchImpl, "https://oauth2.googleapis.com/token", {
     method: "POST",
     body: new URLSearchParams({ client_id: id, client_secret: secret, refresh_token: refresh, grant_type: "refresh_token" }),
     signal: AbortSignal.timeout(12000),
     redirect: "error",
-  }));
-  if (typeof token.access_token !== "string" || !token.access_token) throw new MailError("mail_not_connected");
+  }, "token");
+  if (typeof token.access_token !== "string" || !token.access_token) throw new MailError("mail_not_connected", { stage: "token", failure: "invalid_response" });
   const scopes = new Set(String(token.scope || "").split(/\s+/));
   const full = scopes.has("https://mail.google.com/") || scopes.has(scopeRoot + "gmail.modify");
   const canSend = full || scopes.has(scopeRoot + "gmail.send") || scopes.has(scopeRoot + "gmail.compose");
   const canRead = full || scopes.has(scopeRoot + "gmail.readonly");
-  if (!canSend || !canRead) throw new MailError("mail_permission");
-  const api = async (path, body) => json(await fetchImpl(gmail + path, {
+  if (!canSend || !canRead) throw new MailError("mail_permission", { stage: "token", reason: "insufficient_scope" });
+  const api = async (path, body) => fetchJson(fetchImpl, gmail + path, {
     method: body === undefined ? "GET" : "POST",
     headers: { Authorization: "Bearer " + token.access_token, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     signal: AbortSignal.timeout(12000),
     redirect: "error",
-  }));
+  }, path === "profile" ? "profile" : undefined);
   const profile = await api("profile");
-  if (typeof profile.emailAddress !== "string" || profile.emailAddress.toLowerCase() !== sender) throw new MailError("mail_identity");
+  if (typeof profile.emailAddress !== "string" || profile.emailAddress.toLowerCase() !== sender) throw new MailError("mail_identity", { stage: "profile" });
   return api;
 }
 

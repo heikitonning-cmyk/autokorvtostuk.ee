@@ -51,13 +51,15 @@ function setup(options = {}) {
     fetchImpl: async (url, init = {}) => {
       calls.push({ url: String(url), init });
       if (String(url) === "https://oauth2.googleapis.com/token") {
+        if (options.tokenError) throw options.tokenError;
         return options.oauthResponse || Response.json({
           access_token: "access-token",
           scope: options.scope ?? "https://www.googleapis.com/auth/gmail.modify",
         });
       }
       if (String(url) === gmail + "profile") {
-        return Response.json({ emailAddress: options.profile ?? sender });
+        if (options.profileError) throw options.profileError;
+        return options.profileResponse || Response.json({ emailAddress: options.profile ?? sender });
       }
       if (String(url).startsWith(gmail + "messages?")) {
         if (options.searchError) throw new Error("access-token private upstream detail");
@@ -262,4 +264,75 @@ test("all remote calls reject redirects so a credential cannot follow a new dest
   await notify(task, x.ctx);
   assert.ok(x.calls.every(c => c.init.redirect === "error"));
   assert.ok(x.calls.every(c => c.init.signal));
+});
+
+test("OAuth rejection exposes its stage, HTTP status and allowlisted reason without the raw error description", async () => {
+  const x = setup({ oauthResponse: Response.json({ error: "invalid_grant", error_description: "refresh-token client-secret private account detail" }, { status: 400 }) });
+  const result = await readiness(x.ctx);
+  assert.equal(result.ready, false);
+  assert.equal(result.stage, "token");
+  assert.equal(result.http_status, 400);
+  assert.equal(result.reason, "invalid_grant");
+  assert.match(result.error, /token/);
+  assert.match(result.error, /HTTP 400/);
+  assert.match(result.error, /invalid_grant/);
+  for (const secret of ["refresh-token", "client-secret", "private account detail", "error_description"]) assert.equal(JSON.stringify(result).includes(secret), false);
+});
+
+test("profile authorization failure is distinct from OAuth refresh failure", async () => {
+  const x = setup({ profileResponse: Response.json({ error: { code: 403, status: "PERMISSION_DENIED", message: "access-token private detail", errors: [{ reason: "insufficientPermissions", message: "access-token" }] } }, { status: 403 }) });
+  const result = await readiness(x.ctx);
+  assert.equal(result.ready, false);
+  assert.equal(result.stage, "profile");
+  assert.equal(result.http_status, 403);
+  assert.equal(result.reason, "insufficientPermissions");
+  assert.match(result.error, /profile/);
+  assert.match(result.error, /HTTP 403/);
+  assert.equal(JSON.stringify(result).includes("access-token"), false);
+});
+
+test("mailbox RPC failure and missing mailbox authorization identify the exact preflight stage", async () => {
+  for (const options of [{ rpcError: true }, { refresh: null }]) {
+    const x = setup(options);
+    const result = await readiness(x.ctx);
+    assert.equal(result.ready, false);
+    assert.equal(result.stage, "mailbox_rpc");
+    assert.equal(x.calls.length, 0);
+    assert.equal(JSON.stringify(result).includes("private upstream"), false);
+    assert.equal(JSON.stringify(result).includes("refresh-token"), false);
+  }
+});
+
+test("token and profile network failures name only the safe stage and network category", async () => {
+  for (const [options, stage, failure] of [
+    [{ tokenError: new Error("refresh-token secret transport detail") }, "token", "network"],
+    [{ profileError: new DOMException("access-token secret timeout detail", "TimeoutError") }, "profile", "timeout"],
+  ]) {
+    const x = setup(options);
+    const result = await readiness(x.ctx);
+    assert.equal(result.ready, false);
+    assert.equal(result.stage, stage);
+    assert.equal(result.failure, failure);
+    assert.match(result.error, new RegExp(stage));
+    assert.equal(JSON.stringify(result).includes("secret transport detail"), false);
+    assert.equal(JSON.stringify(result).includes("secret timeout detail"), false);
+    assert.equal(JSON.stringify(result).includes("access-token"), false);
+  }
+});
+
+test("unknown and oversized Google errors cannot become diagnostic output", async () => {
+  for (const oauthResponse of [
+    Response.json({ error: "client-secret", error_description: "private detail" }, { status: 400 }),
+    Response.json({ error: "invalid_grant", error_description: "private detail".repeat(8000) }, { status: 400 }),
+  ]) {
+    const x = setup({ oauthResponse });
+    const result = await readiness(x.ctx);
+    assert.equal(result.ready, false);
+    assert.equal(result.stage, "token");
+    assert.equal(result.http_status, 400);
+    assert.equal(result.reason, undefined);
+    assert.ok(result.error.length <= 500);
+    assert.equal(JSON.stringify(result).includes("client-secret"), false);
+    assert.equal(JSON.stringify(result).includes("private detail"), false);
+  }
 });
