@@ -13,11 +13,11 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
  try{
    const raw=await request.text()
    if(raw.length>4096)return fail('Kontrolli sisendit.')
-   const {confirm,approval,statusOnly}=JSON.parse(raw)
+   const {confirm,approval,statusOnly,destination}=JSON.parse(raw)
    if(statusOnly!==true&&(typeof confirm!=='boolean'||(confirm&&!approval?.token)))return fail('Ava eelvaade uuesti.')
    const db=await createClient()
    const {data,error}=await db.functions.invoke('euro-kapital-ai-pealik',{body:{
-     op:statusOnly===true?'fin_capabilities':confirm?'fin_send':'fin_preview',job_id:id,...(confirm?{confirm:true,id:approval.id,rev:approval.rev,token:approval.token,version:approval.version,sheet_id:approval.sheet_id}:{})
+     op:statusOnly===true?'fin_capabilities':confirm?'fin_send':'fin_preview',job_id:id,...(confirm?{confirm:true,id:approval.id,rev:approval.rev,token:approval.token,version:approval.version,sheet_id:approval.sheet_id}:statusOnly===true?{}:{destination})
    }})
    if(error||!data){
      const result=await error?.context?.json?.().catch(()=>null)
