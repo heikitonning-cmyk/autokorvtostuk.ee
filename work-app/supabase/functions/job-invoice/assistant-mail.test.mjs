@@ -88,10 +88,10 @@ const decodeRaw = x => {
   return headers + "\r\n\r\n" + Buffer.from(body, "base64").toString("utf8");
 };
 
-test("readiness verifies the existing sender and returns no credential or message contents", async () => {
+test("readiness reads only the independent invoice token and returns no credential or message contents", async () => {
   const x = setup();
   assert.deepEqual(await readiness(x.ctx), { ready: true, mailbox: sender, destination });
-  assert.deepEqual(x.rpcCalls, [{ name: "ek_ai_google_mailbox", args: { p_mailbox: sender } }]);
+  assert.deepEqual(x.rpcCalls, [{ name: "ek_invoice_google_token", args: {} }]);
   assert.equal(sends(x).length, 0);
   assert.equal(x.calls.length, 2);
 });

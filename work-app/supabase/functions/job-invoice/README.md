@@ -16,6 +16,14 @@ Kasutusel on omaniku isiklik Dot **Assistent**, mitte eraldi keelemudel ega AI-p
 
 Omanik seadistas Assistendi olemasolevas Gmaili automaatikas täpse saatja ja teemaga saabumissündmuse. Teade äratab Assistendi; volitus tuleb ainult äpis kinnitatud ülesandest. E-kirja saaja ega sisu ei saa arve andmeid muuta. Teavituse saatmine ei tähenda arve saatmist.
 
+## Google’i ühendamine tööäpis
+
+Omanik ühendab teavituste Gmaili tööäpi **Seaded → Assistendi arveülesanded → Ühenda Gmail** kaudu. Ühenduse alustamine, Google’i tagasisuunamine ja salvestamine toimuvad tööäpis. Vana AI-pealiku lehte, callback’i ega postkasti volitust ei kasutata.
+
+Olemasoleva Google OAuthi kliendi lubatud tagasisuunamisaadressides peab olema täpselt `https://app.autokorvtostuk.ee/api/invoice-assistant/google/callback`. Google’i kliendi ID ja saladus jäävad Supabase’i serverisse. Uus voog küsib ainult Gmaili saatmise ja lugemise õigust. PKCE ning kümneminutiline omaniku sessiooniga seotud `HttpOnly`, `Secure`, `SameSite=Lax` küpsis kaitsevad tagasisuunamist. Callback eemaldab küpsise ja Google’i koodi brauseri aadressilt ning kontrollib uuesti omaniku õigust.
+
+`fin_google_config`, `fin_google_status` ja `fin_google_connect` on eraldatud arve täitmisest. Ühendamisel kinnitab Google’i profiil täpse postkasti `autokorvtostuk@gmail.com`; teise konto volitust ei salvestata. Teenuse rolliga piiratud `ek_invoice_google_token` hoiab uut volitust Vaulti eraldi võtmes `ek_invoice_google_refresh`. Vana Google’i ühendust ei kirjutata üle. Google’i ühendamine ei saada arvet ega aktiveeri arveautomaatikat.
+
 Ülesande link avab `/assistant/invoices/:id#<volitus>` lehe. Volitus on juhuslik 256-bitine väärtus, millest andmebaasis hoitakse ainult SHA256 räsi. Leht eemaldab fragmendi aadressiribalt ja hoiab seda ainult mälus. Lehe avamine ei saada arvet: Assistent vaatab kinnitatud andmeid ja käivitab eraldi täitmisnupu. Ülesanne aegub nelja tunniga; kuupäeva või kinnitatud äriandmete muutumine peatab täitmise.
 
 Eraldi `invoice-assistant` Edge Function kasutab ainult konkreetse ülesande piiratud volitust. See ei aktsepteeri kasutaja isikut, saajat, summat ega üldist RPC-toimingut päringust. Andmebaas kontrollib omaniku aktiivset rolli, allkirjastatud saatelehte, arve versiooni ja muutumatut kinnitust ning lubab ülesande käivitada ühe korra. Värske e-arveldaja eelvaade võib muuta ainult järjekorranumbrit ja lahendatud kliendi tehnilist tunnust. Hind, maksud, klient, kuupäevad, read ja saatmiskoht peavad jääma kinnitatuks.
@@ -42,7 +50,7 @@ Enne teadmata tulemusega katse vabastamist kontrolli e-arveldajast arve olemasol
 
 Käivita tööäpi juurkaustas `npm test`. See hõlmab kasutajaliidese olekuid, SQL-i tõrkeväljade ja lukkude kontrolli ning Edge Functioni autentimise ja arveldusvoo teste.
 
-Rakenda esmalt migratsioonid `20261215210000_invoice_delivery_failure.sql` ja `20261215223000_invoice_assistant_tasks.sql`. Avalda sama moodulikomplekt funktsioonina `job-invoice` (algusfail `index.js`, `verify_jwt = true`) ja funktsioonina `invoice-assistant` (algusfail `worker-index.js`, `verify_jwt = false`; isiklik, piiratud volitus kontrollitakse rakenduses). Avalda seejärel tööäpp.
+Rakenda esmalt migratsioonid `20261215210000_invoice_delivery_failure.sql`, `20261215223000_invoice_assistant_tasks.sql` ja `20261215233000_invoice_google_connection.sql`. Avalda sama moodulikomplekt (sealhulgas `google-connection.js`) funktsioonina `job-invoice` (algusfail `index.js`, `verify_jwt = true`) ja funktsioonina `invoice-assistant` (algusfail `worker-index.js`, `verify_jwt = false`; isiklik, piiratud volitus kontrollitakse rakenduses). Avalda seejärel tööäpp.
 
 Assistendi käivitus on migratsiooni järel vaikimisi väljas. Aktiveeri teenuse rolli RPC `ek_invoice_assistant('configure', ...)` abil alles pärast Assistendi tegeliku sündmuse seadistuse ja serveri Gmaili ühenduse kontrolli. Hoia seadistuses kontrollitud automaatika viide. `issue_probe` loob administraatorile kuni kümneminutilise ühekordse volituse ainult Gmaili ühenduse lugemiskontrolliks; worker `readiness` ei saa selle volitusega lugeda ega saata arveid või e-kirju. Ülesande volitus ja kontrolli volitus on eraldi.
 

@@ -193,6 +193,8 @@ test('the delegated worker cannot invoke unrelated RPCs, enqueue tasks or read m
   for(const [name,args] of [
     ['ek_ai_manager',{p_op:'next'}],
     ['ek_ai_google_mailbox',{p_mailbox:'autokorvtostuk@gmail.com'}],
+    ['ek_invoice_google_token',{}],
+    ['ek_invoice_google_token',{p_refresh:'replacement'}],
     ['ek_invoice_assistant',{p_op:'enqueue'}],
     ['ek_invoice_assistant',{p_op:'notified'}],
     ['ek_invoice_assistant',{p_op:'settings'}],
@@ -250,7 +252,7 @@ async function setupProbe({expired=false,mailReady}={}){
       return Response.json({valid});
     }
     if(String(url).endsWith('/ek_invoice_assistant')&&args.p_op==='capabilities')return Response.json({error:'token'});
-    if(String(url).endsWith('/ek_ai_google_mailbox'))return Response.json('fake-refresh-secret');
+    if(String(url).endsWith('/ek_invoice_google_token'))return Response.json('fake-refresh-secret');
     throw new Error('Forbidden probe RPC reached storage');
   };
   const handler=createAssistantWorker({
@@ -299,13 +301,13 @@ test('setup proof and an invoice execution capability are separate authorities',
 
 test('readiness proof grants only exact read-only business mailbox access',async()=>{
   const x=await setupProbe({mailReady:async ctx=>{
-    const value=await ctx.rpc('ek_ai_google_mailbox',{p_mailbox:'autokorvtostuk@gmail.com'});
+    const value=await ctx.rpc('ek_invoice_google_token',{});
     assert.equal(value,'fake-refresh-secret');
     return {ready:true};
   }});
   assert.equal((await x.handler(probeRequest())).status,200);
   assert.equal(x.calls.length,2);
-  assert.deepEqual(x.calls[1].args,{p_mailbox:'autokorvtostuk@gmail.com'});
+  assert.deepEqual(x.calls[1].args,{});
   assert.deepEqual(x.finances,[]);
 });
 
@@ -321,7 +323,11 @@ test('a readiness-only context cannot reach invoice actions, task records or mai
     ['ek_invoice_assistant',{p_op:'finish'}],
     ['ek_invoice_assistant',{p_op:'issue_probe'}],
     ['ek_ai_google_mailbox',{p_mailbox:'heiki.tonning@gmail.com'}],
+    ['ek_ai_google_mailbox',{p_mailbox:'autokorvtostuk@gmail.com'}],
     ['ek_ai_google_mailbox',{p_mailbox:'autokorvtostuk@gmail.com',p_refresh:'replacement'}],
+    ['ek_invoice_google_token',{p_refresh:'replacement'}],
+    ['ek_invoice_google_token',{p_refresh:null}],
+    ['ek_invoice_google_token',{p_mailbox:'autokorvtostuk@gmail.com'}],
   ]){
     const x=await setupProbe({mailReady:async ctx=>ctx.rpc(name,args)});
     const response=await x.handler(probeRequest());

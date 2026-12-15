@@ -170,7 +170,7 @@ async function authorizedClient({ env, rpc, fetchImpl = fetch }) {
   const secret = env("EK_GOOGLE_CLIENT_SECRET");
   if (!id || !secret) throw new MailError("mail_not_configured");
   let refresh;
-  try { refresh = await rpc("ek_ai_google_mailbox", { p_mailbox: sender }); }
+  try { refresh = await rpc("ek_invoice_google_token", {}); }
   catch (error) { throw new MailError("mail_unavailable", { stage: "mailbox_rpc", failure: "rpc", http_status: error?.http_status ?? error?.status }); }
   if (typeof refresh !== "string" || !refresh) throw new MailError("mail_not_connected", { stage: "mailbox_rpc" });
   const token = await fetchJson(fetchImpl, "https://oauth2.googleapis.com/token", {
