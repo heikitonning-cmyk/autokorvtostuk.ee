@@ -1,7 +1,7 @@
 const owner = "7a526b14-5852-422c-8dcf-14afbc726fb1";
 const allowedOrigin = "https://app.autokorvtostuk.ee";
-const operations = new Set(["fin_capabilities", "fin_preview", "fin_send", "fin_enqueue", "fin_assistant_status", "fin_assistant_capabilities"]);
-const inputFields = ["op", "job_id", "destination", "confirm", "id", "rev", "token", "version", "sheet_id"];
+const operations = new Set(["fin_capabilities", "fin_preview", "fin_send", "fin_enqueue", "fin_assistant_status", "fin_assistant_capabilities", "fin_google_config", "fin_google_status", "fin_google_connect"]);
+const inputFields = ["op", "job_id", "destination", "confirm", "id", "rev", "token", "version", "sheet_id", "code", "verifier"];
 const rpcOperations = {
   ek_dispatch: new Set(["view", "claim", "finish"]),
   ek_finance: new Set(["save", "prepare"]),
@@ -44,8 +44,9 @@ async function readInput(req) {
 }
 
 // This endpoint uses the same owner-manager session as the work app. It has no
-// AI, mailbox, scheduler or general accounting entrypoints.
-export function createInvoiceHandler({ env, finance, FinanceError, assistant, AssistantError, fetchImpl = fetch }) {
+// AI, general mailbox, scheduler or general accounting entrypoints. Its Google
+// setup can authorize only the fixed invoice-notification account.
+export function createInvoiceHandler({ env, finance, FinanceError, assistant, AssistantError, googleConnection, GoogleConnectionError, fetchImpl = fetch }) {
   const request = async (url, options) => {
     const response = await fetchImpl(url, { ...options, redirect:'error', signal: AbortSignal.timeout(12000) });
     if (!response.ok) throw new Error("Upstream request failed");
@@ -97,16 +98,30 @@ export function createInvoiceHandler({ env, finance, FinanceError, assistant, As
       if (!Array.isArray(profile) || profile.length !== 1 || profile[0]?.active !== true || profile[0]?.role !== "manager") {
         return reply({ error: "Puudub juhataja õigus." }, 403);
       }
-      const rpc = (name, args) => {
-        const mailboxRead=name==="ek_ai_google_mailbox"&&args?.p_mailbox==="autokorvtostuk@gmail.com"&&Object.keys(args).length===1;
-        if (!mailboxRead&&(!Object.hasOwn(rpcOperations, name) || !rpcOperations[name].has(args?.p_op))) throw new Error("RPC is not an invoice operation");
+      const callRpc = (name, args) => {
         const key = env("SUPABASE_SERVICE_ROLE_KEY");
-        if (!key) throw new Error("Missing service configuration");
+        if (!key || !root) throw new Error("Missing service configuration");
         return request(root + "/rest/v1/rpc/" + name, {
           method: "POST",
           headers: { apikey: key, Authorization: "Bearer " + key, "Content-Type": "application/json" },
           body: JSON.stringify(args),
         });
+      };
+      const tokenRead = (name, args) => name === "ek_invoice_google_token" && args && typeof args === "object" && !Array.isArray(args) && Object.keys(args).length === 0;
+      if (input.op.startsWith("fin_google_")) {
+        if (!googleConnection) throw new Error("Google connection service missing");
+        const googleRpc = (name, args) => {
+          const tokenWrite = input.op === "fin_google_connect" && name === "ek_invoice_google_token" && args &&
+            typeof args === "object" && !Array.isArray(args) && Object.keys(args).length === 1 &&
+            typeof args.p_refresh === "string" && /^[\x21-\x7e]{4,8192}$/.test(args.p_refresh);
+          if (!tokenRead(name, args) && !tokenWrite) throw new Error("RPC is not a Google connection operation");
+          return callRpc(name, args);
+        };
+        return reply(await googleConnection(input, { env, rpc: googleRpc, fetchImpl, actor: user.id }));
+      }
+      const rpc = (name, args) => {
+        if (!tokenRead(name, args) && (!Object.hasOwn(rpcOperations, name) || !rpcOperations[name].has(args?.p_op))) throw new Error("RPC is not an invoice operation");
+        return callRpc(name, args);
       };
       const context={env,rpc,actor:user.id,aiReady:false,finance,FinanceError};
       if(input.op==="fin_enqueue"||input.op.startsWith("fin_assistant_")){
@@ -119,6 +134,10 @@ export function createInvoiceHandler({ env, finance, FinanceError, assistant, As
       }
       return reply(await finance(input,context));
     } catch (error) {
+      if (GoogleConnectionError && error instanceof GoogleConnectionError) {
+        return reply({ error: error.message, code: error.code, ...error.details }, error.status);
+      }
+      if (input.op.startsWith("fin_google_")) return reply({ error: "Google’i ühendust ei saanud kinnitada. Kontrolli ühenduse olekut tööäpis." }, 503);
       if ((FinanceError && error instanceof FinanceError || AssistantError && error instanceof AssistantError) && typeof error.message === "string") {
         return reply({ error: error.message.replace(/[\x00-\x1f\x7f]/g, " ").trim().slice(0, 500) || "Kontrolli arve andmeid." }, 409);
       }

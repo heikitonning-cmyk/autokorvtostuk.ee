@@ -26,7 +26,7 @@ export function createAssistantWorker({env,finance,FinanceError,fetchImpl=fetch,
   }catch{return reply({error:'Kontrolli arveülesande linki.'},400);}
   const rpc=async(name,args)=>{
    const probeOperation=input.op==='readiness'&&((name==='ek_invoice_assistant'&&args?.p_op==='probe')||
-     (name==='ek_ai_google_mailbox'&&args?.p_mailbox==='autokorvtostuk@gmail.com'&&Object.keys(args).length===1));
+     (name==='ek_invoice_google_token'&&args&&typeof args==='object'&&!Array.isArray(args)&&Object.keys(args).length===0));
    if(input.op==='readiness'?!probeOperation:(!Object.hasOwn(rpcOperations,name)||!rpcOperations[name].has(args?.p_op)))throw new Error('RPC outside delegated task');
    const key=env('SUPABASE_SERVICE_ROLE_KEY');
    if(!key||!env('SUPABASE_URL'))throw new Error('Missing service configuration');

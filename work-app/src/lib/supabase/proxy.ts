@@ -2,6 +2,7 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
 export async function updateSession(request: NextRequest) {
+  if(['/about','/privacy','/terms'].includes(request.nextUrl.pathname))return NextResponse.next({request})
   let response = NextResponse.next({ request })
 
   const supabase = createServerClient(
@@ -25,3 +26,4 @@ export async function updateSession(request: NextRequest) {
   await supabase.auth.getClaims()
   return response
 }
+
