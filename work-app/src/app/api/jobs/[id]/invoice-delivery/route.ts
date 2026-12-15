@@ -16,7 +16,7 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
    const {confirm,approval,statusOnly,destination}=JSON.parse(raw)
    if(statusOnly!==true&&(typeof confirm!=='boolean'||(confirm&&!approval?.token)))return fail('Ava eelvaade uuesti.')
    const db=await createClient()
-   const {data,error}=await db.functions.invoke('euro-kapital-ai-pealik',{body:{
+   const {data,error}=await db.functions.invoke('job-invoice',{body:{
      op:statusOnly===true?'fin_capabilities':confirm?'fin_send':'fin_preview',job_id:id,...(confirm?{confirm:true,id:approval.id,rev:approval.rev,token:approval.token,version:approval.version,sheet_id:approval.sheet_id}:statusOnly===true?{}:{destination})
    }})
    if(error||!data){
@@ -29,3 +29,4 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
    return NextResponse.json(data,{headers:{'Cache-Control':'no-store'}})
  }catch{return fail('Ühendus katkes. Kontrolli saatmist e-arveldajas.',503)}
 }
+

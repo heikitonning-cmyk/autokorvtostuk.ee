@@ -3,13 +3,14 @@ import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import type { SheetInput } from '@/lib/delivery-sheet'
+import type { InvoiceDeliveryReceipt } from '@/lib/invoices'
+import { InvoiceDeliveryStatus } from './InvoiceDeliveryStatus'
 
-type Receipt={state:string;sent_at:string|null;method:string;invoice_number:string}
 type Approval={id:string;rev:number;token:string;sheet_id:string;version:number;number:string;date:string;due:string;party:string;total:number;description:string;newClient?:boolean;code?:string;notes?:string;vat:number;destination:string}
 const amount=(v:number)=>(v/100).toLocaleString('et-EE',{style:'currency',currency:'EUR'})
 export function InvoiceDelivery({jobId,manager,input,initialCode}:{initialCode?:string|null;jobId:string;manager:boolean;input:SheetInput;total:number}) {
  const router=useRouter()
- const [receipt,setReceipt]=useState<Receipt|null>(null)
+ const [receipt,setReceipt]=useState<InvoiceDeliveryReceipt|null>(null)
  const [preview,setPreview]=useState<Approval|null>(null)
  const [busy,setBusy]=useState(false),[message,setMessage]=useState('')
  const [method,setMethod]=useState<string>(input.deliveryMethod==='einvoice'?'einvoice':'email')
@@ -27,7 +28,7 @@ export function InvoiceDelivery({jobId,manager,input,initialCode}:{initialCode?:
    let active=true
    const db=createClient()
    const check=async()=>{
-     const {data}=await db.from('job_invoice_delivery').select('state,sent_at,method,invoice_number').eq('job_id',jobId).maybeSingle()
+     const {data}=await db.from('job_invoice_delivery').select('state,sent_at,method,invoice_number,failure_stage,failure_message').eq('job_id',jobId).maybeSingle()
      if(active&&data)setReceipt(old=>old?.state==='sent'?old:data)
    }
    void check()
@@ -63,8 +64,7 @@ export function InvoiceDelivery({jobId,manager,input,initialCode}:{initialCode?:
    }catch(e){setPreview(null);setMessage(e instanceof Error?e.message:'Ühendus katkes. Kontrolli saatmist e-arveldajas.')}
    finally{latch.current=false;setBusy(false)}
  }
- if(receipt?.state==='sent'&&receipt.sent_at)return <p role="status" style={{color:'#085e42',fontWeight:700}}>✓ Arve {receipt.invoice_number} saadetud · {receipt.method==='email'?'e-post':'e-arve'} · {new Date(receipt.sent_at).toLocaleString('et-EE',{timeZone:'Europe/Tallinn'})}</p>
- if(receipt)return <p role="status">Saatmine vajab kontrolli. Topeltsaatmine on blokeeritud.</p>
+ if(receipt)return <InvoiceDeliveryStatus receipt={receipt}/>
  if(!manager)return <small>Arve saatmise kinnitab juhataja.</small>
  return <div className="stack" style={{overflowWrap:'anywhere'}}>
    {preview&&<dialog ref={dialog} aria-label="Arve eelvaade" onCancel={e=>{if(busy)e.preventDefault();else setPreview(null)}} style={{width:'min(92vw,26rem)',maxHeight:'85dvh',border:0,borderRadius:18,padding:20,margin:'auto',color:'inherit'}}>
@@ -92,3 +92,4 @@ export function InvoiceDelivery({jobId,manager,input,initialCode}:{initialCode?:
      <button className="button primary wide" type="button" disabled={busy} onClick={()=>perform(false)}>{busy?(preview?'Saadan…':'Kontrollin…'):'Saada arve'}</button>
  </div>
 }
+
