@@ -54,7 +54,7 @@ export function InvoiceDelivery({jobId,manager,input}:{jobId:string;manager:bool
  if(!manager)return <small>Arve saatmise kinnitab juhataja.</small>
  return <div className="stack" style={{overflowWrap:'anywhere'}}>
    {preview&&<dialog ref={dialog} aria-label="Arve eelvaade" onCancel={e=>{if(busy)e.preventDefault();else setPreview(null)}} style={{width:'min(92vw,26rem)',maxHeight:'85dvh',border:0,borderRadius:18,padding:20,margin:'auto',color:'inherit'}}>
-    {preview&&<div className="stack">
+    <div className="stack">
      <h2>Arve {preview.number} · {amount(preview.total)}</h2>
      <div><strong>{preview.party}</strong> {preview.code}<br/>{preview.destination}</div>
      <div>{preview.description}<br/>Arve kuupäev {preview.date.split('-').reverse().join('.')}<br/>Tähtaeg {preview.due.split('-').reverse().join('.')} · KM {amount(preview.vat)}</div>
@@ -65,13 +65,13 @@ export function InvoiceDelivery({jobId,manager,input}:{jobId:string;manager:bool
       <button type="button" className="button secondary" disabled={busy} onClick={()=>setPreview(null)}>Tagasi</button>
       <button type="button" className="button primary" disabled={busy} onClick={()=>perform(true)}>{busy?'Saadan…':'Kinnitan'}</button>
      </div>
-    </div>}
+    </div>
    </dialog>}
-   <div className="action-grid two" style={{alignItems:'end'}}>
-     <label>Saatmisviis<select disabled={busy} value={method} onChange={e=>setMethod(e.target.value)}>
+   <div className="action-grid two" style={{alignItems:'end',gridTemplateColumns:'repeat(2,minmax(0,1fr))'}}>
+     <label style={{minWidth:0}}>Saatmisviis<select style={{minWidth:0}} disabled={busy} value={method} onChange={e=>setMethod(e.target.value)}>
        <option value="email">E-post (PDF)</option><option value="einvoice">E-arve</option>
      </select></label>
-     <label>Registrikood<input inputMode="numeric" maxLength={8} placeholder={method==='email'?'Uuel kliendil':'8 numbrit'} disabled={busy||!!input.registryCode} value={code} onChange={e=>setCode(e.target.value)}/></label>
+     <label style={{minWidth:0}}>Registrikood<input style={{minWidth:0}} inputMode="numeric" maxLength={8} placeholder={method==='email'?'Uuel kliendil':'8 numbrit'} disabled={busy||!!input.registryCode} value={code} onChange={e=>setCode(e.target.value)}/></label>
    </div>
    {method==='email'&&<label>Arve saaja e-post<input type="email" autoCapitalize="none" disabled={busy} value={email} onChange={e=>setEmail(e.target.value)}/></label>}
      <button className="button primary wide" type="button" disabled={busy||!enabled||(method==='email'?!email.trim():!code.trim())} onClick={()=>perform(false)}>{busy?(preview?'Saadan…':'Kontrollin…'):'Saada arve'}</button>
