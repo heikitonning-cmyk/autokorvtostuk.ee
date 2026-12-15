@@ -1,10 +1,11 @@
 const owner = "7a526b14-5852-422c-8dcf-14afbc726fb1";
 const allowedOrigin = "https://app.autokorvtostuk.ee";
-const operations = new Set(["fin_capabilities", "fin_preview", "fin_send"]);
+const operations = new Set(["fin_capabilities", "fin_preview", "fin_send", "fin_enqueue", "fin_assistant_status", "fin_assistant_capabilities"]);
 const inputFields = ["op", "job_id", "destination", "confirm", "id", "rev", "token", "version", "sheet_id"];
 const rpcOperations = {
   ek_dispatch: new Set(["view", "claim", "finish"]),
   ek_finance: new Set(["save", "prepare"]),
+  ek_invoice_assistant: new Set(["settings", "status", "enqueue", "notified", "notify_failed"]),
 };
 const maxBodyBytes = 8192;
 
@@ -44,9 +45,9 @@ async function readInput(req) {
 
 // This endpoint uses the same owner-manager session as the work app. It has no
 // AI, mailbox, scheduler or general accounting entrypoints.
-export function createInvoiceHandler({ env, finance, FinanceError, fetchImpl = fetch }) {
+export function createInvoiceHandler({ env, finance, FinanceError, assistant, AssistantError, fetchImpl = fetch }) {
   const request = async (url, options) => {
-    const response = await fetchImpl(url, { ...options, signal: AbortSignal.timeout(12000) });
+    const response = await fetchImpl(url, { ...options, redirect:'error', signal: AbortSignal.timeout(12000) });
     if (!response.ok) throw new Error("Upstream request failed");
     return response.json();
   };
@@ -75,7 +76,7 @@ export function createInvoiceHandler({ env, finance, FinanceError, fetchImpl = f
       return reply({ error: status === 413 ? "Sisend on liiga pikk." : "Kontrolli sisendit." }, status);
     }
     if (!operations.has(input.op)) return reply({ error: "Lubamatu arveldustoiming." }, 400);
-    if (input.op === "fin_send" && input.confirm !== true) return reply({ error: "Kinnita konkreetne eelvaade." }, 400);
+    if (["fin_send", "fin_enqueue"].includes(input.op) && input.confirm !== true) return reply({ error: "Kinnita konkreetne eelvaade." }, 400);
 
     const root = env("SUPABASE_URL");
     const anonKey = env("SUPABASE_ANON_KEY");
@@ -97,7 +98,8 @@ export function createInvoiceHandler({ env, finance, FinanceError, fetchImpl = f
         return reply({ error: "Puudub juhataja õigus." }, 403);
       }
       const rpc = (name, args) => {
-        if (!Object.hasOwn(rpcOperations, name) || !rpcOperations[name].has(args?.p_op)) throw new Error("RPC is not an invoice operation");
+        const mailboxRead=name==="ek_ai_google_mailbox"&&args?.p_mailbox==="autokorvtostuk@gmail.com"&&Object.keys(args).length===1;
+        if (!mailboxRead&&(!Object.hasOwn(rpcOperations, name) || !rpcOperations[name].has(args?.p_op))) throw new Error("RPC is not an invoice operation");
         const key = env("SUPABASE_SERVICE_ROLE_KEY");
         if (!key) throw new Error("Missing service configuration");
         return request(root + "/rest/v1/rpc/" + name, {
@@ -106,9 +108,18 @@ export function createInvoiceHandler({ env, finance, FinanceError, fetchImpl = f
           body: JSON.stringify(args),
         });
       };
-      return reply(await finance(input, { env, rpc, actor: user.id, aiReady: false }));
+      const context={env,rpc,actor:user.id,aiReady:false,finance,FinanceError};
+      if(input.op==="fin_enqueue"||input.op.startsWith("fin_assistant_")){
+        if(!assistant)throw new Error("Assistant service missing");
+        return reply(await assistant(input,context));
+      }
+      if(assistant&&["fin_preview","fin_send"].includes(input.op)){
+        const current=await assistant({op:"fin_assistant_status",job_id:input.job_id},context);
+        if(current.receipt||current.task&&["queued","running","unknown","completed"].includes(current.task.state))return reply(current);
+      }
+      return reply(await finance(input,context));
     } catch (error) {
-      if (FinanceError && error instanceof FinanceError && typeof error.message === "string") {
+      if ((FinanceError && error instanceof FinanceError || AssistantError && error instanceof AssistantError) && typeof error.message === "string") {
         return reply({ error: error.message.replace(/[\x00-\x1f\x7f]/g, " ").trim().slice(0, 500) || "Kontrolli arve andmeid." }, 409);
       }
       return reply({ error: "Toimingut ei saanud kinnitada. Kontrolli enne uut katset arve olekut e-arveldajas." }, 503);

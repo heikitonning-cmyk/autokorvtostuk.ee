@@ -1,6 +1,15 @@
 import { validDate } from './payroll.ts'
 export type InvoiceState='draft'|'unpaid'|'paid'
 export type InvoiceDeliveryReceipt={state:string;sent_at:string|null;method:string;invoice_number:string;failure_stage?:string|null;failure_message?:string|null}
+export type InvoiceAssistantTask={
+  id:string;job_id:string;state:'queued'|'running'|'failed'|'unknown'|'completed';
+  requested_at:string;updated_at:string;expires_at:string;
+  notification_state:'pending'|'sent'|'unknown'|'failed';notification_error?:string|null;failure_message?:string|null
+}
+export type InvoiceAssistantPreview={
+  site:string|null;party:string;code:string|null;amount_cents:number;date:string;due:string;
+  description:string;destination:string;method:string;sheet_number:string
+}
 export type TrackedInvoice={
   recipient_sheet?:string|null;recipient_email?:string|null;recipient_code?:string|null;
   rik?:{number:string;amount:number;local_number:string|null;local_party:string|null;issued:string|null;payment:string;synced:string}|null;
@@ -8,9 +17,15 @@ export type TrackedInvoice={
   payer_name?:string|null;job_id:string;status:InvoiceState;amount_cents:number|null;amount_override:boolean;invoice_number:string|null
   issued_on:string|null;due_on:string|null;paid_on:string|null;version:number;updated_at:string;updated_by:string|null
 }
+export function isInvoiceSent(receipt:InvoiceDeliveryReceipt|null|undefined,invoiceNumber?:string|null):receipt is InvoiceDeliveryReceipt&{state:'sent';sent_at:string} {
+  return receipt?.state==='sent'&&typeof receipt.sent_at==='string'&&Number.isFinite(Date.parse(receipt.sent_at))
+    &&typeof receipt.invoice_number==='string'&&receipt.invoice_number.trim().length>0
+    &&(receipt.method==='email'||receipt.method==='einvoice')
+    &&(invoiceNumber===undefined||receipt.invoice_number===invoiceNumber)
+}
 export function invoiceDeliveryStatus(receipt:InvoiceDeliveryReceipt):{tone:'success'|'pending'|'danger';heading:string;detail:string} {
-  if(receipt.state==='sent'&&receipt.sent_at&&Number.isFinite(Date.parse(receipt.sent_at))) {
-    return {tone:'success',heading:`Arve ${receipt.invoice_number} saadetud`,detail:`${receipt.method==='email'?'e-post':'e-arve'} · ${new Date(receipt.sent_at).toLocaleString('et-EE',{timeZone:'Europe/Tallinn'})}`}
+  if(isInvoiceSent(receipt)) {
+    return {tone:'success',heading:`✓ Arve saadetud · ${receipt.invoice_number}`,detail:`${receipt.method==='email'?'e-post':'e-arve'} · ${new Date(receipt.sent_at).toLocaleString('et-EE',{timeZone:'Europe/Tallinn'})}`}
   }
   if(receipt.state==='sending') return {tone:'pending',heading:'Arve saatmine on pooleli.',detail:'Saatmine on käivitatud. Tulemus ei ole veel kinnitatud.'}
   const stage=receipt.failure_stage??''
