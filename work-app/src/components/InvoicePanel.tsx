@@ -9,6 +9,7 @@ export function InvoicePanel({invoice,sheet,payer}:{invoice:TrackedInvoice;sheet
   const today=tallinnDate()
   const draft=invoice.status==='draft'
   const input=sheet?.snapshot.input
+  const recipient=invoice.recipient_sheet===sheet?.sheet_number?invoice:null
   const sendable=draft&&!invoice.rik&&!invoice.receipt&&input&&!input.withoutSignature
   const total=draft&&sheet?sheet.snapshot.total:invoice.amount_cents
   return <section id="job-invoice" className="detail-card stack" style={{overflowWrap:'anywhere',scrollMarginTop:'6rem'}}>
@@ -21,7 +22,7 @@ export function InvoicePanel({invoice,sheet,payer}:{invoice:TrackedInvoice;sheet
       {sheet&&<div className="muted">Saateleht nr {sheet.sheet_number}</div>}
     </div>
     {invoice.receipt&&invoice.receipt.state!=='sent'?<p role="status">Saatmine vajab kontrolli. Topeltsaatmine on blokeeritud.</p>
-      :sendable&&sheet&&input?<InvoiceDelivery key={invoice.version} jobId={invoice.job_id} manager input={input} total={sheet.snapshot.total}/>
+      :sendable&&sheet&&input?<InvoiceDelivery key={invoice.version} jobId={invoice.job_id} manager input={{...input,email:recipient?.recipient_email||input.email,registryCode:input.registryCode}} initialCode={recipient?.recipient_code} total={sheet.snapshot.total}/>
       :<InvoiceBadge invoice={invoice} today={today}/>}
     <details>
       <summary>{draft?'Arve käsitsi märkimine':'Arve andmed ja maksed'}</summary>
