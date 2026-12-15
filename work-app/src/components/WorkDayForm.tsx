@@ -119,7 +119,8 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
         const paid=preview.find(w=>w.id===j.driver_employee_id)
         const actual=actualTimes.get(j.id)
         let total:number|null=null
-        try {total=customerPrice(j.customer_pricing,j.planned_time,j.planned_end_time).total} catch {}
+        if(actual)total=actual.totalCents??null
+        else try {total=customerPrice(j.customer_pricing,j.planned_time,j.planned_end_time).total} catch {}
         return <details className="form-card stack" key={j.id} id={`job-${j.id}`} open={j.id===focusJobId||!!waitingJob||jobs.length===1||!savedIds.has(j.id)}>
           <summary>{j.address||'Uus objekt'}</summary>
           <div className="stack top-gap">
@@ -142,7 +143,7 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
               {submittedJobs.filter(job=>job.driver_employee_id===worker.id).length>1&&<div className="muted">Juhi tööaeg kehtib kogu päeva kohta.</div>}
             </div>}
             <label>Tööülesanne kasutajale<textarea rows={2} maxLength={2000} value={j.description} onChange={e=>updateJob(j.id,{description:e.target.value})}/></label>
-            <details><summary>Transport, km ja hind tellijale · {total==null?'määramata':euros(total)}</summary><div className="top-gap">{actual?<CustomerPriceSummary job={{...j,actual_work_time:actual}}/>:j.customer_pricing.non_billable?<p>Tellijale 0 € · arvet ei esitata</p>:<CustomerPriceFields value={j.customer_pricing} start={j.planned_time} end={j.planned_end_time} onChange={value=>updateJob(j.id,{customer_pricing:value})}/>}</div></details>
+            <details><summary>{actual?'Hind saatelehel':'Transport, km ja hind tellijale'} · {total==null?'määramata':euros(total)}</summary><div className="top-gap">{actual?<CustomerPriceSummary job={{...j,actual_work_time:actual}}/>:j.customer_pricing.non_billable?<p>Tellijale 0 € · arvet ei esitata</p>:<CustomerPriceFields value={j.customer_pricing} start={j.planned_time} end={j.planned_end_time} onChange={value=>updateJob(j.id,{customer_pricing:value})}/>}</div></details>
             <details><summary>Kontakt, maksja ja juhi märkused</summary><div className="stack top-gap">
               <label>Tellija telefon<input type="tel" maxLength={50} value={j.contact_phone} onChange={e=>updateJob(j.id,{contact_phone:e.target.value})}/></label>
               <label>Arve saaja / maksja<input maxLength={200} value={j.payer_name} onChange={e=>updateJob(j.id,{payer_name:e.target.value})}/></label>
@@ -170,7 +171,7 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
         <strong>{waiting?'Eeldatav palgakulu':'Palgakulu kokku'}: {error?'täida tööajad':euros(after)}</strong>
         {workers.length>1&&preview.map(w=><small key={w.id}>{w.name} · {hours(w.minutes)} · {euros(w.cents)}</small>)}
         {waiting&&<small>Kuupäevata töö palgaarvestusse veel ei lähe.</small>}
-        {data.entries.length>0&&<small className="muted">Salvestamisel uuenevad selle päeva tunnid. Maksete ajalugu säilib.</small>}
+        {data.entries.length>0&&<small className="muted"> Salvestamisel uuenevad selle päeva tunnid.</small>}
         {running.length>0&&<p className="alert danger">Lõpeta esmalt käimasolevad tööajad palgaarvestuses.</p>}
         {(state.error||localError||pricingError||error)&&<p className="alert danger" role="alert">{state.error||localError||pricingError||error}</p>}
         <div className="form-grid two"><Link href="/manager" className="button secondary">Tagasi</Link><button className="button primary" disabled={pending||!!error||!!pricingError||!!running.length}>{pending?'Salvestan…':waiting?'Salvesta ootele':'Salvesta'}</button></div>

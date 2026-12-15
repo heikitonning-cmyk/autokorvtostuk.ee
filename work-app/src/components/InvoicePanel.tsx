@@ -1,0 +1,31 @@
+import type { SavedSheet } from '@/lib/delivery-sheet'
+import type { TrackedInvoice } from '@/lib/invoices'
+import { euros,tallinnDate } from '@/lib/payroll'
+import { InvoiceBadge } from './InvoiceBadge'
+import { InvoiceForm } from './InvoiceForm'
+import { InvoiceDelivery } from './InvoiceDelivery'
+
+export function InvoicePanel({invoice,sheet,payer}:{invoice:TrackedInvoice;sheet?:Pick<SavedSheet,'sheet_number'|'snapshot'>|null;payer?:string}) {
+  const today=tallinnDate()
+  const draft=invoice.status==='draft'
+  const input=sheet?.snapshot.input
+  const sendable=draft&&!invoice.rik&&!invoice.receipt&&input&&!input.withoutSignature
+  const total=draft&&sheet?sheet.snapshot.total:invoice.amount_cents
+  return <section id="job-invoice" className="detail-card stack" style={{overflowWrap:'anywhere',scrollMarginTop:'6rem'}}>
+    <div className="day-team-heading">
+      <h2>Arve {invoice.invoice_number}</h2>
+      {total!=null&&<strong>{euros(total)}</strong>}
+    </div>
+    <div>
+      <strong>{(sendable?input.customer:invoice.payer_name)||input?.customer||payer}</strong>
+      {sheet&&<div className="muted">Saateleht nr {sheet.sheet_number}</div>}
+    </div>
+    {invoice.receipt&&invoice.receipt.state!=='sent'?<p role="status">Saatmine vajab kontrolli. Topeltsaatmine on blokeeritud.</p>
+      :sendable&&sheet&&input?<InvoiceDelivery key={invoice.version} jobId={invoice.job_id} manager input={input} total={sheet.snapshot.total}/>
+      :<InvoiceBadge invoice={invoice} today={today}/>}
+    <details>
+      <summary>{draft?'Arve käsitsi märkimine':'Arve andmed ja maksed'}</summary>
+      <div className="top-gap"><InvoiceForm key={invoice.version} invoice={invoice} today={today} defaultPayer={input?.customer||payer||''}/></div>
+    </details>
+  </section>
+}
