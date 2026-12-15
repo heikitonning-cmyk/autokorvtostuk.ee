@@ -228,7 +228,7 @@ export async function getOperatorJob(id: string) {
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('jobs')
-    .select('*, customer:customers(id,name,phone,email,billing_address), site:customer_sites!jobs_site_id_fkey(id,customer_id,name,address,city,county,requires_lift,service_notes), work_type:work_types(id,name), operator:users!jobs_operator_id_fkey(name), vehicle:vehicles(id,name,registration_number), job_photos(*), job_stops(*)')
+    .select('*, customer:customers(id,name,phone,email,billing_address,registry_code), site:customer_sites!jobs_site_id_fkey(id,customer_id,name,address,city,county,requires_lift,service_notes), work_type:work_types(id,name), operator:users!jobs_operator_id_fkey(name), vehicle:vehicles(id,name,registration_number), job_photos(*), job_stops(*)')
     .eq('id', id)
     .single()
   if (error) throw error
@@ -274,3 +274,4 @@ export async function getJobPayrollEntry(jobId: string) {
   if (error) throw error
   return data
 }
+
