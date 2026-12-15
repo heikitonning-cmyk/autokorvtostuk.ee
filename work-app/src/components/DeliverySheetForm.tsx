@@ -49,8 +49,8 @@ export function DeliverySheetForm({job,jobs=[job],initial,manager=false}:{manage
   return <section className="detail-card stack" aria-label="Saateleht">
     <div className="day-team-heading"><h2>{saved?`Saateleht nr ${saved.sheet_number}`:'Saateleht ja tellija allkiri'}</h2>{saved&&<strong>{money(saved.snapshot.total)}</strong>}</div>
     <p>{saved?(savedUnsigned?'Salvestatud ilma tellija allkirjata':`Allkirjastatud · ${saved.snapshot.input.signer}`):'Sisesta tegelik tööaeg ja sõit. Tellija kinnitab telefoni ekraanil sõrmega.'}</p>
-    <button type="button" className="button secondary wide" aria-expanded={open} onClick={()=>setOpen(!open)}>{open?'Peida saateleht':saved?'Vaata salvestatud saatelehte':'Täida saateleht'}</button>
-    {saved&&!savedUnsigned&&<InvoiceDelivery jobId={saved.job_id} manager={manager} input={saved.snapshot.input} total={saved.snapshot.total}/>}
+    <button type="button" className="button secondary wide" aria-expanded={open} onClick={()=>setOpen(!open)}>{open?'Peida saateleht':saved?'Vaata saatelehte':'Täida saateleht'}</button>
+    {!manager&&saved&&!savedUnsigned&&<InvoiceDelivery jobId={saved.job_id} manager={manager} input={saved.snapshot.input} total={saved.snapshot.total}/>}
     {open&&(saved?<><SheetReview sheet={saved.snapshot} number={saved.sheet_number}/><DeliveryInvoiceLine number={saved.sheet_number} total={saved.snapshot.total}/>{!savedUnsigned&&<><strong>Tellija allkiri: {saved.snapshot.input.signer}</strong><svg className={styles.signature} viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="Tellija salvestatud allkiri"><SignatureImage value={saved.signature}/></svg></>}<small>{savedUnsigned?'Salvestatud ilma tellija allkirjata':'Allkirjastatud'} {new Date(saved.signed_at).toLocaleString('et-EE',{timeZone:'Europe/Tallinn'})}. Salvestatud lehe andmed on lukustatud.</small></>:preview?<>
       <SheetReview sheet={preview}/>
       <button type="button" disabled={busy} className="button secondary" onClick={()=>{setPreview(null);setSignature([]);setConfirmed(false);setError('')}}>Tagasi andmeid muutma</button>
