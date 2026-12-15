@@ -26,7 +26,7 @@ export function periodPayments(payments: { paid_date: string; amount_cents: numb
 export function payrollStatement<T extends Pick<TimeEntry,'work_date'|'paid_minutes'|'wage_cents'>>(
   entries:T[], payments:Parameters<typeof periodPayments>[0], period:ReturnType<typeof payrollPeriod>, today:string
 ) {
-  const cutoff = period.to || entries.reduce((last,e)=>e.work_date>last?e.work_date:last,period.from>today?period.from:today)
+  const cutoff = period.to || entries.reduce((last,e)=>e.work_date>last?e.work_date:last,today)
   const through = {...period, to:cutoff}
   const prior = period.from && !period.error ? period.from : ''
   const opening = totals(entries.filter(e=>e.work_date < prior && e.work_date <= cutoff && e.paid_minutes !== null && e.wage_cents !== null)).cents
