@@ -62,6 +62,7 @@ export function DeliverySheetForm({job,jobs=[job],initial,manager=false}:{manage
       <button type="button" className="button primary wide" disabled={busy||!confirmed||(!unsigned&&!signature.length)} onClick={()=>submit('sign')}>{busy?'Salvestan…':unsigned?'Salvesta ilma tellija allkirjata':'Kinnita ja salvesta allkirjastatud saateleht'}</button>
     </>:<form className="stack" onSubmit={e=>{e.preventDefault();submit('preview')}}>
       <fieldset disabled={busy} className={styles.fields}>
+        <small>Tellimuse andmed täidetakse ette. Kontrolli neid ja lisa puuduv e-post või registrikood.</small>
         <label>Tellija / maksja<input required maxLength={300} value={input.customer} onChange={e=>change('customer',e.target.value)}/></label>
         <label>Maksja registrikood{input.deliveryMethod!=='einvoice'?' (ettevõttel)':''}<input inputMode="numeric" pattern="[0-9]{8}" placeholder="8 numbrit" required={input.deliveryMethod==='einvoice'} maxLength={8} value={input.registryCode??''} onChange={e=>change('registryCode',e.target.value)}/></label>
         <label>Kuhu saata arve?<select value={input.deliveryMethod??'email'} onChange={e=>change('deliveryMethod',e.target.value as SheetInput['deliveryMethod'])}>
@@ -92,3 +93,4 @@ export function DeliverySheetForm({job,jobs=[job],initial,manager=false}:{manage
     {error&&<p role="alert" className="alert danger">{error}</p>}
   </section>
 }
+

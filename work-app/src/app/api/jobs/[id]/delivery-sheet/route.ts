@@ -11,7 +11,7 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
   const user=await currentUser()
   if(!user?.active||!['manager','operator'].includes(user.role)) return NextResponse.json({error:'Palun logi uuesti sisse.'},{status:401})
   const {id}=await params,supabase=await createClient()
-  const {data:job,error}=await supabase.from('jobs').select('*,customer:customers(name,phone,email,billing_address),vehicle:vehicles(registration_number)').eq('id',id).single()
+  const {data:job,error}=await supabase.from('jobs').select('*,customer:customers(name,phone,email,billing_address,registry_code),vehicle:vehicles(registration_number)').eq('id',id).single()
   if(error||!job||job.status==='tuhistatud') return NextResponse.json({error:'Töö pole saadaval.'},{status:403})
   try {
     const bodyText=await request.text()
@@ -39,3 +39,4 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
     return NextResponse.json({saved},{headers:{'Cache-Control':'no-store'}})
   } catch(error) {return NextResponse.json({error:error instanceof Error?error.message:'Kontrolli saatelehe andmeid.'},{status:400})}
 }
+

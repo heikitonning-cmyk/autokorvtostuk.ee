@@ -57,3 +57,26 @@ test('delivery channel and registry code are frozen in the signed data',()=>{
  assert.equal(validateSheetInput({...v,deliveryMethod:'email',email:'test@example.com',registryCode:''}).email,'test@example.com')
  assert.equal(validateSheetInput({...input,deliveryMethod:undefined}).deliveryMethod,'later')
 })
+
+test('stored order fills the delivery sheet and driver corrections reach the signed snapshot',()=>{
+ const orderJob={...job,website_booking_details:{customer_name:'Tellija OÜ',email:'order@example.ee',registry_code:'12345678',billing_address:'Tellija 1',phone:'55512345'}}
+ const original=JSON.stringify(orderJob)
+ const defaults=sheetDefaults(orderJob)
+ assert.equal(defaults.email,'order@example.ee')
+ assert.equal(defaults.registryCode,'12345678')
+ assert.equal(defaults.billingAddress,'Tellija 1')
+ const corrected={...defaults,signer:'Tellija esindaja',deliveryMethod:'email' as const,email:'invoices@example.ee'}
+ const sheet=deliverySnapshot(orderJob,settings,corrected)
+ assert.equal(sheet.input.email,'invoices@example.ee')
+ assert.equal(sheet.input.registryCode,'12345678')
+ assert.equal(sheet.input.deliveryMethod,'email')
+ assert.equal(JSON.stringify(orderJob),original)
+})
+
+test('different payer does not inherit the linked customer billing address',()=>{
+ const defaults=sheetDefaults({...job,payer_name:'Teine maksja OÜ',customer:{name:'Tellija OÜ',email:'wrong@example.ee',registry_code:'12345678',billing_address:'Vale aadress 1'}})
+ assert.equal(defaults.email,'')
+ assert.equal(defaults.registryCode,'')
+ assert.equal(defaults.billingAddress,'')
+})
+

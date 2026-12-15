@@ -1,14 +1,15 @@
 import { customerPrice, initialCustomerPricing, type PricingJob } from './customer-pricing.ts'
+import { invoiceRecipientDefaults } from './invoice-recipient.ts'
 import type { PriceSettings } from './domain.ts'
 
 export type SheetInput = { registryCode?:string; deliveryMethod?:'email'|'einvoice'|'later'; withoutSignature?:boolean; date:string; start:string; end:string; nextDay:boolean; transport:'city'|'km'|'free'; km:number; operatorWork:boolean; customer:string; billingAddress:string; contact:string; email:string; signer:string }
 export type Signature = number[][][]
-export type SheetJob = PricingJob & { id:string; updated_at?:string; planned_date?:string; planned_time?:string; planned_end_time?:string; payer_name?:string; object_name?:string; address?:string; contact_phone?:string; description?:string; customer?:{registry_code?:string; name?:string; billing_address?:string; phone?:string; email?:string}; vehicle?:{registration_number?:string} }
+export type SheetJob = PricingJob & { id:string; updated_at?:string; planned_date?:string; planned_time?:string; planned_end_time?:string; payer_name?:string; object_name?:string; address?:string; contact_phone?:string; description?:string; website_booking_details?:unknown; customer?:{registry_code?:string; name?:string; billing_address?:string; phone?:string; email?:string}; vehicle?:{registration_number?:string} }
 export function sheetDefaults(job:SheetJob):SheetInput {
+  const recipient=invoiceRecipientDefaults(job)
   return {date:job.planned_date??'',start:job.planned_time?.slice(0,5)??'',end:job.planned_end_time?.slice(0,5)??'',nextDay:false,
     transport:(job.customer_pricing?.km??job.estimated_km??0)>0?'km':'city',km:Number(job.customer_pricing?.km??job.estimated_km??0),operatorWork:job.customer_pricing?.operator_work??job.operator_does_work??false,
-    registryCode:(!job.payer_name||job.payer_name===job.customer?.name)&&/^\d{8}$/.test(job.customer?.registry_code||'')?job.customer?.registry_code:'',deliveryMethod:'later',
-    customer:job.payer_name||job.customer?.name||'',billingAddress:job.customer?.billing_address??'',contact:job.contact_phone||job.customer?.phone||'',email:job.payer_name&&job.payer_name!==job.customer?.name?'':job.customer?.email??'',signer:''}
+    ...recipient,deliveryMethod:'later',signer:''}
 }
 export function validateSheetInput(value:unknown):SheetInput {
   if(!value||typeof value!=='object') throw new Error('Kontrolli saatelehe andmeid.')
@@ -84,3 +85,4 @@ export function validateSignature(value:unknown):Signature {
   if(count<3||distance<10) throw new Error('Palun joonista tellija allkiri.')
   return value as Signature
 }
+
