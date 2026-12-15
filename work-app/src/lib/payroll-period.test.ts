@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { payrollPeriod, periodEntries, periodPayments } from './payroll-period.ts'
+import { payrollStatement, payrollPeriod, periodEntries, periodPayments } from './payroll-period.ts'
 const entries = [
   { work_date: '2026-10-31', paid_minutes: 60, wage_cents: 1300 },
   { work_date: '2026-11-01', paid_minutes: 90, wage_cents: 1950 },
@@ -49,4 +49,26 @@ test('period balance uses inclusive paid dates, excludes voided payments and pre
   assert.equal(periodPayments(payments,payrollPeriod('bad', '')),0)
   assert.equal(periodPayments([],period),0)
   assert.equal(JSON.stringify(payments),before)
+})
+
+test('opening balance covers prior wages, payments count once, future plans stay separate',()=>{
+  const shifts = [
+    {work_date:'2026-11-30',paid_minutes:120,wage_cents:2600},
+    {work_date:'2026-12-15',paid_minutes:60,wage_cents:1300},
+    {work_date:'2026-12-16',paid_minutes:210,wage_cents:4550},
+  ]
+  const payments = [
+    {paid_date:'2026-11-30',amount_cents:500,voided_at:null},
+    {paid_date:'2026-12-01',amount_cents:2000,voided_at:null},
+    {paid_date:'2026-12-02',amount_cents:900,voided_at:'2026-12-03'},
+  ]
+  const view=(from:string,to:string)=>payrollStatement(shifts,payments,payrollPeriod(from,to),'2026-12-15')
+  const s=view('2026-12-01','2026-12-15')
+  assert.deepEqual([s.opening,s.earned.cents,s.paid,s.closing],[2100,1300,2000,1400])
+  assert.equal(view('','2026-11-30').closing,s.opening)
+  assert.equal(view('2026-12-01','2026-12-10').closing,100)
+  assert.equal(view('','').closing,s.closing)
+  assert.equal(view('','').planned.cents,4550)
+  assert.equal(view('2026-12-16','').earned.days,0)
+  assert.equal(view('2026-12-16','').closing,s.closing)
 })
