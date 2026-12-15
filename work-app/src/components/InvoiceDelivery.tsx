@@ -55,6 +55,7 @@ export function InvoiceDelivery({jobId,manager,input,total}:{jobId:string;manage
     <button type="button" className="button primary wide" disabled={busy} onClick={()=>perform(true)}>{busy?'Saadan…':'Kinnita ja saada arve'}</button>
     <button type="button" className="button secondary" disabled={busy} onClick={()=>setPreview(null)}>Katkesta</button>
     </>:<>
+     {!selected&&<><button type="button" className="button primary wide" disabled>Kontrolli arvet enne saatmist</button><p role="status">Saatelehel on saatmisviis valimata. Selle saatelehe arvet automaatselt saata ei saa; arve tuleb koostada ja saata e-arveldajas käsitsi.</p><a className="button secondary" href="https://e-arveldaja.rik.ee/" target="_blank" rel="noopener noreferrer">Ava e-arveldaja</a></>}
      {selected&&!enabled&&<><button type="button" className="button primary wide" disabled>Kinnita ja saada arve</button><small>{enabled===null?'Kontrollin saatmisõigust…':'Saatmine on suletud. Juhataja saab koostada mustandi AI-pealikus.'}</small></>}
      {selected&&enabled&&<button className="button primary wide" type="button" disabled={busy} onClick={()=>perform(false)}>{busy?'Kontrollin…':'Kontrolli arvet enne saatmist'}</button>}
      <a className="button secondary" href={'https://euro-kapital-ai-pealik.heiki-tonning.chatgpt.site/#raamatupidaja/'+jobId} target="_blank" rel="noopener noreferrer">Ava arve AI-pealikus</a>
