@@ -27,7 +27,7 @@ function SheetReview({sheet,number}:{sheet:DeliverySnapshot;number?:string}) {
 }
 export function DeliverySheetForm({job,jobs=[job],initial,manager=false}:{manager?:boolean;job:SheetJob;jobs?:SheetJob[];initial:SavedSheet|null}) {
   const router=useRouter()
-  const [input,setInput]=useState<SheetInput>(()=>sheetDefaults(job)),[open,setOpen]=useState(false)
+  const [input,setInput]=useState<SheetInput>(()=>({...sheetDefaults(job),deliveryMethod:'email'})),[open,setOpen]=useState(false)
   const [days,setDays]=useState<SheetDayInput[]>(()=>jobs.map(j=>({jobId:j.id,...sheetDefaults(j)})))
   const multiple=jobs.length>1
   const unsigned=input.withoutSignature===true
@@ -40,7 +40,7 @@ export function DeliverySheetForm({job,jobs=[job],initial,manager=false}:{manage
   async function submit(action:'preview'|'sign') {
     setBusy(true);setError('')
     try {
-      const response=await fetch(`/api/jobs/${encodeURIComponent(job.id)}/delivery-sheet`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,input,...(multiple?{days}:{}),snapshot:preview,signature,confirmed})})
+      const response=await fetch(`/api/jobs/${encodeURIComponent(job.id)}/delivery-sheet`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,input:input.deliveryMethod==='email'&&!input.email.trim()?{...input,deliveryMethod:'later'}:input,...(multiple?{days}:{}),snapshot:preview,signature,confirmed})})
       const data=await response.json()
       if(!response.ok) throw new Error(data.error||'Salvestamine ebaõnnestus.')
       if(action==='preview'){setPreview(data.snapshot);setSignature([]);setConfirmed(false)}else{setSaved(data.saved);setPreview(null);setSignature([]);router.refresh()}
@@ -64,10 +64,10 @@ export function DeliverySheetForm({job,jobs=[job],initial,manager=false}:{manage
       <fieldset disabled={busy} className={styles.fields}>
         <label>Tellija / maksja<input required maxLength={300} value={input.customer} onChange={e=>change('customer',e.target.value)}/></label>
         <label>Maksja registrikood{input.deliveryMethod!=='einvoice'?' (ettevõttel)':''}<input inputMode="numeric" pattern="[0-9]{8}" placeholder="8 numbrit" required={input.deliveryMethod==='einvoice'} maxLength={8} value={input.registryCode??''} onChange={e=>change('registryCode',e.target.value)}/></label>
-        <label>Kuhu saata arve?<select value={input.deliveryMethod??'later'} onChange={e=>change('deliveryMethod',e.target.value as SheetInput['deliveryMethod'])}>
-          <option value="later">Otsustan hiljem</option><option value="email">E-postile (PDF)</option><option value="einvoice">E-arve</option>
+        <label>Kuhu saata arve?<select value={input.deliveryMethod??'email'} onChange={e=>change('deliveryMethod',e.target.value as SheetInput['deliveryMethod'])}>
+          <option value="email">E-postile (PDF)</option><option value="einvoice">E-arve</option><option value="later">Otsustan hiljem</option>
         </select></label>
-        {input.deliveryMethod==='einvoice'?<small>Enne saatmist kontrollime e-arve võimalust maksja registrikoodi järgi.</small>:<label>{input.deliveryMethod==='email'?'Arve saaja e-post':'Kontaktmeil (valikuline)'}<input type="email" autoCapitalize="none" required={input.deliveryMethod==='email'} maxLength={254} value={input.email} onChange={e=>change('email',e.target.value)}/></label>}
+        {input.deliveryMethod==='einvoice'?<small>Enne saatmist kontrollime e-arve võimalust maksja registrikoodi järgi.</small>:<label>{input.deliveryMethod==='email'?'Arve saaja e-post':'Kontaktmeil (valikuline)'}<input type="email" autoCapitalize="none" maxLength={254} value={input.email} onChange={e=>change('email',e.target.value)}/>{input.deliveryMethod==='email'&&!input.email.trim()&&<small>Juhataja saab e-posti lisada enne arve saatmist.</small>}</label>}
         <details><summary>Tellija kontaktandmed</summary><div className="stack top-gap"><label>Tellija aadress<input maxLength={300} value={input.billingAddress} onChange={e=>change('billingAddress',e.target.value)}/></label><label>Telefon / kontaktisik<input maxLength={300} value={input.contact} onChange={e=>change('contact',e.target.value)}/></label></div></details>
         {multiple?<div className="stack">{days.map((day,index)=><div className="form-card stack" key={day.jobId}>
           <h3>{index+1}. päev · {day.date.split('-').reverse().join('.')}</h3>

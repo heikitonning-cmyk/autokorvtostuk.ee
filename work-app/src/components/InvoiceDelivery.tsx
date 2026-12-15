@@ -13,7 +13,7 @@ export function InvoiceDelivery({jobId,manager,input,total}:{jobId:string;manage
  const [preview,setPreview]=useState<Approval|null>(null)
  const [enabled,setEnabled]=useState<boolean|null>(null)
  const [busy,setBusy]=useState(false),[message,setMessage]=useState('')
- const [method,setMethod]=useState<string>(input.deliveryMethod==='later'?'':input.deliveryMethod||'')
+ const [method,setMethod]=useState<string>(input.deliveryMethod==='einvoice'?'einvoice':'email')
  const [email,setEmail]=useState(input.email||'')
  const [code,setCode]=useState(input.registryCode||'')
  const latch=useRef(false)
@@ -60,12 +60,12 @@ export function InvoiceDelivery({jobId,manager,input,total}:{jobId:string;manage
     <button type="button" className="button secondary" disabled={busy} onClick={()=>setPreview(null)}>Katkesta</button>
     </>:<>
      <label>Saatmisviis<select disabled={busy} value={method} onChange={e=>setMethod(e.target.value)}>
-       <option value="">Vali saatmisviis</option><option value="email">E-post (PDF)</option><option value="einvoice">E-arve</option>
+       <option value="email">E-post (PDF)</option><option value="einvoice">E-arve</option>
      </select></label>
      {method==='email'&&<label>Arve saaja e-post<input type="email" autoCapitalize="none" disabled={busy} value={email} onChange={e=>setEmail(e.target.value)}/></label>}
      <label>Registrikood{method==='email'?' (uue ettevõtte puhul vajalik)':''}<input inputMode="numeric" disabled={busy||!!input.registryCode} value={code} onChange={e=>setCode(e.target.value)}/></label>
      <small>Saateleht jääb muutmata. Arve saadetakse alles pärast eelvaate kinnitamist.</small>
-     <button className="button primary wide" type="button" disabled={busy||!enabled||!method} onClick={()=>perform(false)}>{busy?'Kontrollin…':'Kontrolli arvet enne saatmist'}</button>
+     <button className="button primary wide" type="button" disabled={busy||!enabled||(method==='email'?!email.trim():!code.trim())} onClick={()=>perform(false)}>{busy?'Kontrollin…':'Kontrolli arvet enne saatmist'}</button>
      {!enabled&&<small>{enabled===null?'Kontrollin saatmisõigust…':'Saatmisõigust ei saanud kinnitada. Kontrolli juhataja kontot ja e-arveldaja ühendust.'}</small>}
     </>}
    {message&&<p role="alert">{message}</p>}
