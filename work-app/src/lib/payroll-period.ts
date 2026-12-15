@@ -22,18 +22,18 @@ export function periodPayments(payments: { paid_date: string; amount_cents: numb
   return payments.filter(p => !p.voided_at && (!period.from || p.paid_date >= period.from) && (!period.to || p.paid_date <= period.to)).reduce((sum, p) => sum + p.amount_cents, 0)
 }
 
-/** Carry earlier wages and payments forward. Future shifts stay visible as plans. */
+/** Carry earlier wages and payments forward. Include scheduled shifts through the selected end date. */
 export function payrollStatement<T extends Pick<TimeEntry,'work_date'|'paid_minutes'|'wage_cents'>>(
   entries:T[], payments:Parameters<typeof periodPayments>[0], period:ReturnType<typeof payrollPeriod>, today:string
 ) {
-  const cutoff = period.to && period.to < today ? period.to : today
+  const cutoff = period.to || entries.reduce((last,e)=>e.work_date>last?e.work_date:last,today)
   const through = {...period, to:cutoff}
   const prior = period.from && !period.error ? period.from : ''
   const opening = totals(entries.filter(e=>e.work_date < prior && e.work_date <= cutoff && e.paid_minutes !== null && e.wage_cents !== null)).cents
     - periodPayments(payments.filter(p=>p.paid_date < prior), {...through,from:''})
   const earned = periodEntries(entries,through)
   const paid = periodPayments(payments,through)
-  const visible = periodEntries(entries,period).entries
+  const visible = earned.entries
   const planned = totals(visible.filter(e=>e.work_date>today))
   return {opening,earned,paid,closing:opening+earned.cents-paid,visible,planned,cutoff}
 }
