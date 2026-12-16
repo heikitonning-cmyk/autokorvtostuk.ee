@@ -138,3 +138,35 @@ test('exchange errors and wrong mailbox cannot become a connected success or lea
     assert.equal(redirect.hash,'#invoice-assistant')
   }
 })
+
+test('only local setup outcomes survive the server redirect, never provider data',async()=>{
+  for(const [details,expected] of [
+    [{code:'google_scope'},'permissions'],[{code:'google_identity'},'account'],
+    [{code:'google_storage'},'storage'],[{code:'google_refresh'},'refresh'],
+    [{code:'google_exchange',reason:'invalid_client'},'configuration'],
+    [{code:'google_exchange',reason:'invalid_grant'},'grant'],
+    [{code:'google_exchange',reason:'admin_policy_enforced'},'policy'],
+    [{code:'google_exchange',stage:'profile'},'identity_check'],
+    [{code:'google_exchange',stage:'token'},'exchange'],
+    [{code:'google_exchange',failure:'timeout'},'network'],
+    [{code:'connected',reason:'private-provider-detail'},'error'],
+  ] as const){
+    const {start,url}=await attempt()
+    const result=await oauth.finishInvoiceGoogleAuthorization({url,actor:owner,cookieValue:start.cookieValue,now,
+      clearCookie:()=>{},connect:async()=>{throw new oauth.InvoiceGoogleSetupError({...details,message:'private-provider-detail'})}})
+    assert.equal(result,expected)
+    assert.equal(new URL(oauth.invoiceGoogleResultLocation(result)).search,'?gmail='+expected)
+  }
+  assert.equal(new oauth.InvoiceGoogleSetupError(null,401).result,'session')
+})
+
+test('provider rejection with a code or private error text never reaches the exchange',async()=>{
+  const {start,url}=await attempt()
+  url.searchParams.set('error','admin_policy_enforced')
+  url.searchParams.set('error_description','private')
+  const run=()=>oauth.finishInvoiceGoogleAuthorization({url,actor:owner,cookieValue:start.cookieValue,now,
+    clearCookie:()=>{},connect:async()=>assert.fail('provider rejection must not exchange credentials')})
+  assert.equal(await run(),'error')
+  url.searchParams.delete('code')
+  assert.equal(await run(),'policy')
+})

@@ -8,7 +8,38 @@ const scopes=['openid','email','https://www.googleapis.com/auth/gmail.send']
 const noncePattern=/^[A-Za-z0-9_-]{43}$/
 
 export type InvoiceGoogleActor={id:string;role:string;active:boolean}
-export type InvoiceGoogleResult='connected'|'cancelled'|'expired'|'invalid'|'error'
+type SetupFailure='configuration'|'permissions'|'account'|'refresh'|'storage'|'grant'|'policy'|'identity_check'|'exchange'|'session'|'network'|'error'
+export type InvoiceGoogleResult='connected'|'cancelled'|'expired'|'invalid'|SetupFailure
+
+// Never redirect with a provider response, an authorization code or user data.
+export function invoiceGoogleFailure(value:unknown):SetupFailure {
+  if(!value||typeof value!=='object')return 'error'
+  const {code,stage,reason,failure}=value as Record<string,unknown>
+  switch(code){
+    case 'google_configuration': return 'configuration'
+    case 'google_input': return 'grant'
+    case 'google_identity': return 'account'
+    case 'google_scope': return 'permissions'
+    case 'google_refresh': return 'refresh'
+    case 'google_storage': return 'storage'
+    case 'google_exchange':
+      if(reason==='admin_policy_enforced'||reason==='access_denied')return 'policy'
+      if(reason==='invalid_grant')return 'grant'
+      if(reason==='invalid_client'||reason==='unauthorized_client'||reason==='redirect_uri_mismatch'||reason==='invalid_scope')return 'configuration'
+      if(failure==='timeout'||failure==='network')return 'network'
+      if(stage==='profile')return 'identity_check'
+      return 'exchange'
+    default:return 'error'
+  }
+}
+
+export class InvoiceGoogleSetupError extends Error {
+  readonly result:SetupFailure
+  constructor(value:unknown,status?:number){
+    super('Google connection failed')
+    this.result=status===401||status===403?'session':invoiceGoogleFailure(value)
+  }
+}
 type State={actor:string;state:string;verifier:string;issued_at:number}
 type Config={client_id:string;redirect_uri:string;mailbox:string;scopes:string[]}
 
@@ -74,7 +105,10 @@ export async function finishInvoiceGoogleAuthorization({url,actor,cookieValue,no
   if(age>=invoiceGoogleCookieOptions.maxAge*1000)return 'expired'
   if(url.searchParams.getAll('state').length!==1||url.searchParams.get('state')!==state.state)return 'invalid'
   const errors=url.searchParams.getAll('error'),codes=url.searchParams.getAll('code')
-  if(errors.length)return errors.length===1&&errors[0]==='access_denied'&&codes.length===0?'cancelled':'error'
+  if(errors.length){
+    if(errors.length!==1||codes.length)return 'error'
+    return errors[0]==='access_denied'?'cancelled':invoiceGoogleFailure({code:'google_exchange',reason:errors[0]})
+  }
   if(codes.length!==1||!/^[\x21-\x7e]{1,2048}$/.test(codes[0]))return 'invalid'
   try{
     // The cookie is consumed before exchange. Google also enforces one use per code;
@@ -82,7 +116,7 @@ export async function finishInvoiceGoogleAuthorization({url,actor,cookieValue,no
     const result=await connect({code:codes[0],verifier:state.verifier})
     return result&&typeof result==='object'&&'connected' in result&&result.connected===true
       &&'mailbox' in result&&result.mailbox===INVOICE_GOOGLE_MAILBOX?'connected':'error'
-  }catch{return 'error'}
+  }catch(error){return error instanceof InvoiceGoogleSetupError?error.result:'error'}
 }
 
 export function invoiceGoogleResultLocation(result:InvoiceGoogleResult):string {
