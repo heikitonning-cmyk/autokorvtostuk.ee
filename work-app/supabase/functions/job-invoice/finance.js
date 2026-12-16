@@ -142,8 +142,42 @@ export function payload(d){
  if(term>9999)fail("Maksetähtaeg on liiga pikk.");
  return {clients_id:+b.client,client_name:b.party,create_date:b.date,journal_date:b.date,term_days:term,cl_currencies_id:"EUR",
    ...(sale?{sale_invoice_type:"INVOICE",cl_templates_id:+b.template,cl_countries_id:"EST",number_suffix:b.number,show_client_balance:false}:{number:b.number,vat_price:a.tax/100}),
-   gross_price:a.total/100,notes:b.note,items:b.lines.map((l,i)=>({custom_title:l.label,unit:l.unit,amount:cents(l.qty,3)/1000,total_net_price:a.lines[i].net/100,
-     ...(sale?{products_id:+l.product}:{cl_purchase_articles_id:+l.product,vat_rate_dropdown:l.vat})}))};
+   ...(sale?{}:{gross_price:a.total/100}),notes:b.note,items:b.lines.map((l,i)=>{
+     const amount=cents(l.qty,3)/1000;
+     const row={custom_title:l.label,unit:l.unit,amount};
+     if(!sale)return {...row,total_net_price:a.lines[i].net/100,cl_purchase_articles_id:+l.product,vat_rate_dropdown:l.vat};
+     // RIK computes sales totals from the writable net unit price. Both
+     // total_net_price and the document gross total are read-back values.
+     const net=a.lines[i].net,unit=Math.round(net/amount);
+     if(!Number.isSafeInteger(unit)||unit<=0||Math.round(unit*amount)!==net)
+       fail("Arverea ühikuhind ei anna täpset summat. Kontrolli kogust ja hinda.");
+     return {...row,products_id:+l.product,unit_net_price:unit/100,vat_rate:cents(l.vat)/100};
+   })};
+}
+function verifiedSaleBody(d,clientId,total){
+ const b=d.body,body=payload({...d,body:{...b,client:String(clientId)}});
+ const line=body.items[0];
+ if(body.items.length!==1||line.amount!==1||line.unit!=="kmpl"||line.vat_rate!==0||
+    !Number.isSafeInteger(total)||total<=0||cents(line.unit_net_price)!==total)
+   fail("Arverea hind ei ühti allkirjastatud saatelehe summaga.");
+ body.number_prefix=b.number.slice(0,1);body.number_suffix=b.number.slice(1);
+ return body;
+}
+function identityMatches(inv,body,remoteId){
+ const l=inv?.items?.[0],expected=body.items[0];
+ return inv?.id===remoteId&&inv.clients_id===body.clients_id&&inv.cl_currencies_id==="EUR"&&
+   inv.number===body.number_prefix+body.number_suffix&&inv.create_date===body.create_date&&
+   inv.term_days===body.term_days&&Array.isArray(inv.items)&&inv.items.length===1&&
+   l.products_id===expected.products_id&&l.custom_title===expected.custom_title&&
+   cents(l.amount,3)===1000&&l.unit===expected.unit&&cents(l.vat_rate)===0&&
+   (l.discount_amount==null||cents(l.discount_amount)===0)&&
+   (l.discount_percent==null||cents(l.discount_percent)===0)&&
+   Array.isArray(inv.deliveries)&&inv.deliveries.length===0;
+}
+function priceMatches(inv,total){
+ const l=inv.items[0];
+ return cents(inv.gross_price)===total&&cents(inv.net_price)===total&&cents(l.unit_net_price)===total&&
+   cents(l.total_net_price)===total&&cents(l.vat_amount)===0;
 }
 export function signed(f,d){
  if(!f?.signed||!f.sheet_id||!f.sheet||!f.customer||f.status!=="draft"||f.delivery||f.total<=0||f.amount_cents!==f.total)
@@ -303,17 +337,13 @@ export async function finance(input,{env,rpc,actor,transport=connect}) {
      if(!saved.is_client||String(saved.code)!==f.code||norm(saved.name)!==norm(b.party))throw Error();
    }
    stage="invoice_prepare";
-   const body=payload({...d,body:{...b,client:clientId}});
-   body.number_prefix=b.number.slice(0,1);body.number_suffix=b.number.slice(1);
+   const body=verifiedSaleBody(d,clientId,f.total);
    stage="invoice_create";
    const r=await transport(cfg,"sale_invoices","POST",body);
    if(!Number.isSafeInteger(r.created_object_id)||r.created_object_id<=0)throw Error();
    remote_id=r.created_object_id;
    const path="sale_invoices/"+remote_id;
-   const matches=invoice=>invoice.clients_id===body.clients_id&&invoice.cl_currencies_id==="EUR"&&
-      cents(invoice.gross_price)===a.total&&cents(invoice.net_price)===a.net&&invoice.number===b.number&&
-      invoice.create_date===b.date&&invoice.term_days===body.term_days&&invoice.items?.length===1&&
-      invoice.items[0].products_id===body.items[0].products_id&&invoice.items[0].custom_title===body.items[0].custom_title;
+   const matches=invoice=>identityMatches(invoice,body,remote_id)&&priceMatches(invoice,f.total);
    stage="invoice_verify";
    const initial=await transport(cfg,path);
    if(!matches(initial)||initial.status!=="PROJECT"||initial.deliveries?.length)throw Error();

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { connect, finance, FinanceError, settings } from './finance.js';
+import { connect, finance, FinanceError, settings, payload } from './finance.js';
 import { iso, plus } from './ledger.js';
 
 const owner = '7a526b14-5852-422c-8dcf-14afbc726fb1';
@@ -92,7 +92,7 @@ function scenario({ failStage, errorFactory, existingClient = false, invalidTemp
     if (path === 'sale_invoices/88') return {
       id: 88, clients_id: 77, cl_currencies_id: 'EUR', gross_price: 105, net_price: 105,
       number, create_date: day, term_days: 7, status: registered ? 'CONFIRMED' : 'PROJECT', deliveries: [],
-      items: [{ products_id: 1106764, custom_title: 'Tõstukiteenus vastavalt saatelehele nr 26010' }],
+      items: [{ amount:1,unit:'kmpl',unit_net_price:105,total_net_price:105,vat_rate:0,vat_amount:0,products_id: 1106764, custom_title: 'Tõstukiteenus vastavalt saatelehele nr 26010' }],
     };
     if (path === 'sale_invoices/88/register') { registered = true; return { code: 0, messages: ['OK'] }; }
     if (path === 'sale_invoices/88/delivery_options') return { can_send_email: true, can_send_einvoice: false };
@@ -240,3 +240,47 @@ test('never report success if a delivery receipt cannot be read back', async () 
   await assert.rejects(finance(run.input,run.ctx),/Saatmiskinnitust/);
   assert.equal(run.finishes.length,1);
 });
+
+test('sales send a positive writable unit price, never calculated total fields', async()=>{
+  const run=scenario();
+  const orig=run.ctx.transport;
+  let sent;
+  run.ctx.transport=async(cfg,path,method,body)=>{
+    if(path==='sale_invoices'&&method==='POST')sent=structuredClone(body);
+    return orig(cfg,path,method,body);
+  };
+  assert.equal((await finance(run.input,run.ctx)).receipt.state,'sent');
+  assert.equal(sent.items[0].unit_net_price,105);
+  assert.equal(sent.items[0].amount,1);
+  assert.equal(sent.items[0].vat_rate,0);
+  assert.ok(!('total_net_price' in sent.items[0]));
+  assert.ok(!('gross_price' in sent));
+});
+
+test('sales price preserves cents and rejects zero before a create',async()=>{
+  const run=scenario();
+  const {doc}=await run.ctx.rpc('ek_dispatch',{p_op:'view',p:{job_id:jobId}});
+  doc.body.client='77';
+  for(const price of [1,9000,10500,13847,123456]){
+    doc.body.lines[0].price=(price/100).toFixed(2);
+    assert.equal(payload(doc).items[0].unit_net_price,price/100);
+  }
+  doc.body.lines[0].price='0';
+  assert.throws(()=>payload(doc));
+});
+for(const field of ['gross_price','net_price','unit_net_price','total_net_price','amount','vat_rate','vat_amount','deliveries']){
+  test('a mismatch in '+field+' blocks registration and delivery',async()=>{
+    const run=scenario();
+    const orig=run.ctx.transport;
+    run.ctx.transport=async(cfg,path,method,body)=>{
+      const result=await orig(cfg,path,method,body);
+      if(path==='sale_invoices/88'){
+        const target=Object.hasOwn(result,field)?result:result.items[0];
+        target[field]=field==='deliveries'?[{}]:field.startsWith('vat')?1:0;
+      }
+      return result;
+    };
+    assert.equal((await finance(run.input,run.ctx)).receipt.failure_stage,'invoice_verify');
+    assert.equal(run.remoteCalls.filter(c=>c.method==='PATCH').length,0);
+  });
+}
