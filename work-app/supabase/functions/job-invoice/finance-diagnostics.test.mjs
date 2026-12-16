@@ -284,3 +284,73 @@ for(const field of ['gross_price','net_price','unit_net_price','total_net_price'
     assert.equal(run.remoteCalls.filter(c=>c.method==='PATCH').length,0);
   });
 }
+
+async function lockedProject(){
+  const {ctx}=scenario();
+  const {fact,doc}=await ctx.rpc('ek_dispatch',{p_op:'view',p:{job_id:jobId}});
+  Object.assign(fact,{delivery:'unknown',method:'email',failure_stage:'invoice_verify'});
+  doc.state='unknown';
+  const inv={id:88,clients_id:77,client_name:fact.customer,number:doc.body.number,notes:doc.body.note,create_date:doc.body.date,
+    term_days:7,cl_currencies_id:'EUR',status:'PROJECT',gross_price:0,net_price:0,deliveries:[],
+    items:[{id:98,products_id:1106764,custom_title:doc.body.lines[0].label,unit:'kmpl',amount:1,unit_net_price:0,total_net_price:0,vat_amount:0,vat_rate:0}]};
+  const writes=[];
+  const auth={actor:owner,env,rpc:async (name,{p_op,p})=>{
+    if(name==='ek_dispatch'&&p_op==='view')return structuredClone({fact,doc});
+    if(name==='ek_invoice_existing'){
+      if(p_op==='inspect')return {remote_id:88,number:inv.number,rev:doc.rev,state:fact.delivery,stage:fact.failure_stage};
+      if(p_op==='prepare')return {challenge};
+      if(p_op==='claim'&&p.token===challenge&&p.rev===doc.rev){fact.delivery=p.intent==='repair'?'repairing':'sending';return {rev:++doc.rev}}
+      if(p_op==='repair_finish'){fact.delivery=p.result;return {state:fact.delivery}}
+    }
+    if(name==='ek_dispatch'&&p_op==='finish'){
+      fact.delivery=p.result;fact.sent=p.result==='sent'?new Date().toISOString():null;
+      doc.state=p.result==='sent'?'created':'unknown';doc.remote_id=p.remote_id;
+      return {id:docId,state:doc.state};
+    }
+    throw Error('unexpected RPC '+p_op);
+  },transport:async(_,path,method='GET',body)=>{
+    if(method==='GET'){
+      if(path==='clients/77')return {name:doc.body.party,code:doc.body.code,is_client:true};
+      if(path==='sale_invoices/88')return structuredClone(inv);
+      if(path==='sale_invoices')return {items:[structuredClone(inv)],total_pages:1,current_page:1};
+      if(path==='sale_invoices/88/delivery_options')return {can_send_email:true};
+    }
+    writes.push({path,method,body});
+    assert.equal(method,'PATCH');
+    if(path==='sale_invoices/88'){
+      assert.deepEqual(Object.keys(body),['items']);
+      inv.net_price=inv.gross_price=inv.items[0].total_net_price=inv.items[0].unit_net_price=body.items[0].unit_net_price;
+    }else if(path.endsWith('/register'))inv.status='CONFIRMED';
+    else if(path.endsWith('/deliver'))inv.deliveries.push(body);
+    else throw Error('unexpected method');
+    return {code:0};
+  }};
+  const exec=(step,approval)=>finance({op:'fin_existing_'+step,job_id:jobId,...(approval?{...approval,confirm:true}:{})},auth);
+  return {inv,writes,auth,exec};
+}
+
+test('existing project is corrected, separately approved and delivered by ID without POST',async()=>{
+  const {exec,writes,inv,auth}=await lockedProject();
+  const first=(await exec('preview')).approval;
+  assert.equal(first.intent,'repair');assert.equal(writes.length,0);
+  await assert.rejects(exec('deliver',first));
+  assert.equal((await exec('repair',first)).receipt.state,'ready');
+  assert.equal(inv.gross_price,105);assert.equal(inv.status,'PROJECT');assert.equal(writes.length,1);
+  await assert.rejects(exec('deliver',first));
+  const second=(await exec('preview')).approval;
+  assert.equal(second.intent,'deliver');
+  assert.equal((await exec('deliver',second)).receipt.state,'sent');
+  assert.deepEqual(writes.map(x=>x.path),['sale_invoices/88','sale_invoices/88/register','sale_invoices/88/deliver']);
+  assert.equal(writes[2].body.email_addresses,'recipient@example.test');
+  assert.match((await finance({op:'fin_check_delivery',job_id:jobId},auth)).review,/Saatmiskirjeid 1/);
+  await assert.rejects(exec('deliver',second));assert.equal(writes.length,3);
+});
+for(const field of ['deliveries','number','net_price','status','items','term_days','notes','client_name']){
+  test('never patch a changed RIK project: '+field,async()=>{
+    const {exec,inv,writes}=await lockedProject();
+    const first=(await exec('preview')).approval;
+    inv[field]=field==='deliveries'?[{}]:field==='items'?[]:'changed';
+    await assert.rejects(exec('repair',first));
+    assert.deepEqual(writes,[]);
+  });
+}

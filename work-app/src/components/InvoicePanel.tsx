@@ -5,7 +5,7 @@ import { euros,tallinnDate } from '@/lib/payroll'
 import { InvoiceBadge } from './InvoiceBadge'
 import { InvoiceForm } from './InvoiceForm'
 import { InvoiceDelivery } from './InvoiceDelivery'
-import { InvoiceDeliveryStatus } from './InvoiceDeliveryStatus'
+import { InvoiceDeliveryStatus, DeliveryHistoryCheck } from './InvoiceDeliveryStatus'
 
 export function InvoicePanel({invoice,sheet,payer,job}:{invoice:TrackedInvoice;sheet?:Pick<SavedSheet,'sheet_number'|'snapshot'>|null;payer?:string;job?:InvoiceRecipientJob}) {
   const today=tallinnDate()
@@ -24,9 +24,10 @@ export function InvoicePanel({invoice,sheet,payer,job}:{invoice:TrackedInvoice;s
       <strong>{(sendable?input.customer:invoice.payer_name)||input?.customer||payer}</strong>
       {sheet&&<div className="muted">Saateleht nr {sheet.sheet_number}</div>}
     </div>
-    {invoice.receipt&&invoice.receipt.state!=='sent'&&invoice.receipt.state!=='sending'?<InvoiceDeliveryStatus receipt={invoice.receipt} jobId={draft?invoice.job_id:undefined}/>
+    {invoice.receipt&&invoice.receipt.state!=='sent'&&invoice.receipt.state!=='sending'?<InvoiceDeliveryStatus key={invoice.job_id+invoice.receipt.state} receipt={invoice.receipt} jobId={draft?invoice.job_id:undefined}/>
       :(sendable||invoice.receipt?.state==='sending')&&sheet&&input?<InvoiceDelivery key={`${invoice.job_id}:${invoice.version}`} jobId={invoice.job_id} manager input={{...input,email:recipient?.email||'',registryCode:input.registryCode}} initialCode={recipient?.registryCode} initialReceipt={invoice.receipt} total={sheet.snapshot.total}/>
       :<InvoiceBadge invoice={invoice} today={today}/>}
+    {invoice.receipt?.state==='sent'&&<DeliveryHistoryCheck jobId={invoice.job_id}/>}
     <details>
       <summary>{draft?'Arve käsitsi märkimine':'Arve andmed ja maksed'}</summary>
       <div className="top-gap"><InvoiceForm key={invoice.version} invoice={invoice} today={today} defaultPayer={input?.customer||payer||''}/></div>

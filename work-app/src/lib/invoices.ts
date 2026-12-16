@@ -27,6 +27,8 @@ export function invoiceDeliveryStatus(receipt:InvoiceDeliveryReceipt):{tone:'suc
   if(isInvoiceSent(receipt)) {
     return {tone:'success',heading:`✓ Arve saadetud · ${receipt.invoice_number}`,detail:`${receipt.method==='email'?'e-post':'e-arve'} · ${new Date(receipt.sent_at).toLocaleString('et-EE',{timeZone:'Europe/Tallinn'})}`}
   }
+  if(receipt.state==='ready')return {tone:'pending',heading:'Mustand e-arveldajas · '+receipt.invoice_number,detail:'Summa on kontrollitud. Arve ootab saatmise kinnitust.'}
+  if(receipt.state==='repairing')return {tone:'pending',heading:'Mustandi parandamine on pooleli',detail:'Saatmine on peatatud.'}
   if(receipt.state==='sending') return {tone:'pending',heading:'Arve saatmine on pooleli.',detail:'Saatmine on käivitatud. Tulemus ei ole veel kinnitatud.'}
   const stage=receipt.failure_stage??''
   const headings:Record<string,string>={

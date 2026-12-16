@@ -1,8 +1,9 @@
 const owner = "7a526b14-5852-422c-8dcf-14afbc726fb1";
 const allowedOrigin = "https://app.autokorvtostuk.ee";
-const operations = new Set(["fin_capabilities", "fin_review", "fin_preview", "fin_send", "fin_enqueue", "fin_assistant_status", "fin_assistant_capabilities", "fin_google_config", "fin_google_status", "fin_google_connect"]);
+const operations = new Set(["fin_capabilities", "fin_check_delivery", "fin_existing_preview", "fin_existing_repair", "fin_existing_deliver", "fin_review", "fin_preview", "fin_send", "fin_enqueue", "fin_assistant_status", "fin_assistant_capabilities", "fin_google_config", "fin_google_status", "fin_google_connect"]);
 const inputFields = ["op", "job_id", "destination", "confirm", "id", "rev", "token", "version", "sheet_id", "code", "verifier"];
 const rpcOperations = {
+  ek_invoice_existing: new Set(["inspect","prepare","claim","repair_finish"]),
   ek_dispatch: new Set(["view", "claim", "finish"]),
   ek_finance: new Set(["save", "prepare"]),
   ek_invoice_assistant: new Set(["settings", "status", "enqueue", "notified", "notify_failed"]),
@@ -77,7 +78,7 @@ export function createInvoiceHandler({ env, finance, FinanceError, assistant, As
       return reply({ error: status === 413 ? "Sisend on liiga pikk." : "Kontrolli sisendit." }, status);
     }
     if (!operations.has(input.op)) return reply({ error: "Lubamatu arveldustoiming." }, 400);
-    if (["fin_send", "fin_enqueue"].includes(input.op) && input.confirm !== true) return reply({ error: "Kinnita konkreetne eelvaade." }, 400);
+    if (["fin_send", "fin_enqueue", "fin_existing_repair", "fin_existing_deliver"].includes(input.op) && input.confirm !== true) return reply({ error: "Kinnita konkreetne eelvaade." }, 400);
 
     const root = env("SUPABASE_URL");
     const anonKey = env("SUPABASE_ANON_KEY");
@@ -120,6 +121,9 @@ export function createInvoiceHandler({ env, finance, FinanceError, assistant, As
         return reply(await googleConnection(input, { env, rpc: googleRpc, fetchImpl, actor: user.id }));
       }
       const rpc = (name, args) => {
+        if (name==="ek_invoice_existing"&&(!input.op.startsWith("fin_existing_")&&input.op!=="fin_review"||
+           (input.op==="fin_review"&&args?.p_op!=="inspect")||args?.p?.job_id!==input.job_id||args?.p?.actor!==user.id))
+          throw new Error("Not an existing-invoice operation");
         if (!tokenRead(name, args) && (!Object.hasOwn(rpcOperations, name) || !rpcOperations[name].has(args?.p_op))) throw new Error("RPC is not an invoice operation");
         return callRpc(name, args);
       };
