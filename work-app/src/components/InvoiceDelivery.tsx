@@ -6,6 +6,7 @@ import type { SheetInput } from '@/lib/delivery-sheet'
 import { isInvoiceSent, type InvoiceAssistantTask, type InvoiceDeliveryReceipt } from '@/lib/invoices'
 import { canPrepareInvoiceAssistant, shouldPollInvoiceAssistant } from '@/lib/invoice-assistant-ui'
 import { InvoiceAssistantStatus } from './InvoiceAssistantStatus'
+import { InvoiceDeliveryStatus } from './InvoiceDeliveryStatus'
 
 type Approval={id:string;rev:number;token:string;sheet_id:string;version:number;number:string;date:string;due:string;party:string;total:number;description:string;newClient?:boolean;code?:string;notes?:string;vat:number;destination:string}
 const amount=(v:number)=>(v/100).toLocaleString('et-EE',{style:'currency',currency:'EUR'})
@@ -144,7 +145,7 @@ export function InvoiceDelivery({jobId,manager,input,initialCode,initialReceipt}
  }
 
  if(!canPrepareInvoiceAssistant(task,receipt))return <div className="stack">
-   <InvoiceAssistantStatus task={task} receipt={receipt}/>
+   {receipt&&manager?<InvoiceDeliveryStatus receipt={receipt} jobId={jobId}/>:<InvoiceAssistantStatus task={task} receipt={receipt}/>}
    {message&&<p className="alert danger" role="alert">{message}</p>}
  </div>
  if(!manager)return <small>Arve saatmise kinnitab juhataja.</small>
@@ -156,15 +157,14 @@ export function InvoiceDelivery({jobId,manager,input,initialCode,initialReceipt}
  </div>
  return <div className="stack" style={{overflowWrap:'anywhere'}}>
    {task&&<InvoiceAssistantStatus task={task}/>}
-   {preview&&<dialog ref={dialog} aria-label="Arve eelvaade" onCancel={event=>{if(busy)event.preventDefault();else setPreview(null)}} style={{width:'min(92vw,26rem)',maxHeight:'85dvh',border:0,borderRadius:18,padding:20,margin:'auto',color:'inherit'}}>
+   {preview&&<dialog ref={dialog} aria-label="Arve eelvaade" onCancel={event=>{if(busy)event.preventDefault();else setPreview(null)}} style={{width:'min(92vw,29rem)',maxHeight:'85dvh',border:0,borderRadius:18,padding:20,margin:'auto',color:'inherit'}}>
     <div className="stack">
      <h2>Arve {preview.number} · {amount(preview.total)}</h2>
-     <small>Eelvaade kehtib 3 minutit. Arvenumber kinnitatakse koostamisel.</small>
+     <small>Eelvaade kehtib 3 minutit.</small>
      <div><strong>{preview.party}</strong> {preview.code}<br/>{preview.destination}</div>
      <div>{preview.description}<br/>Arve kuupäev {preview.date.split('-').reverse().join('.')}<br/>Tähtaeg {preview.due.split('-').reverse().join('.')} · KM {amount(preview.vat)}</div>
-     {preview.notes&&<small>{preview.notes}</small>}
-     {preview.newClient&&<small>Ettevõte lisatakse e-arveldajasse uue kliendina.</small>}
-     <p>Kinnitamisel koostab e-arveldaja arve ja saadab selle näidatud saajale.</p>
+     {preview.notes&&<div><small>{preview.notes.replace(/(\d{4})-(\d{2})-(\d{2})$/, '$3.$2.$1')}</small></div>}
+     <p>{preview.newClient?'Kinnitamisel lisab e-arveldaja ettevõtte uue kliendina, koostab arve ja saadab selle näidatud saajale.':'Kinnitamisel koostab e-arveldaja arve ja saadab selle näidatud saajale.'}</p>
      <div className="action-grid two">
       <button type="button" className="button secondary" disabled={busy} onClick={()=>setPreview(null)}>Tagasi</button>
       <button type="button" className="button primary" disabled={busy} onClick={()=>perform(true)}>{busy?'Saadan…':'Kinnita ja saada arve'}</button>
