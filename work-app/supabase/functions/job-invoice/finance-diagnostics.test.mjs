@@ -198,3 +198,45 @@ test('successful send persists and returns no failure diagnostics', async () => 
   assert.equal(result.receipt.failure_stage, null);
   assert.equal(result.receipt.failure_message, null);
 });
+
+test('reviewing an uncertain delivery is an owner-only read and never clears the lock', async () => {
+  const run=scenario({failStage:'client_create'});
+  await finance(run.input,run.ctx);
+  const review={op:'fin_review',job_id:jobId};
+  const calls=run.remoteCalls.length;
+  await assert.rejects(finance({...review,confirm:true},run.ctx));
+  await assert.rejects(finance(review,{...run.ctx,actor:jobId}));
+  assert.equal(run.remoteCalls.length,calls);
+  const report=await finance(review,run.ctx);
+  assert.match(report.review,/vastet ei leitud/);
+  assert.ok(run.remoteCalls.slice(calls).every(x=>x.method==='GET'));
+  assert.equal((await finance(run.input,run.ctx)).receipt.state,'unknown');
+  assert.equal(run.finishes.length,1);
+});
+
+test('review flags possible duplicate even when only the amount matches the list', async () => {
+  const run=scenario({failStage:'client_create'});
+  await finance(run.input,run.ctx);
+  const review={op:'fin_review',job_id:jobId};
+  const result=await finance(review,{...run.ctx,transport:async(_,path,method)=>{
+    assert.equal(method,'GET');
+    if(path==='clients')return {items:[],total_pages:0};
+    if(path==='sale_invoices')return {items:[{id:7,number:'OTHER',gross_price:105,create_date:iso()}],current_page:1,total_pages:1};
+    assert.equal(path,'sale_invoices/7');
+    return {number:'OTHER',items:[{custom_title:'Saateleht 26010'}]};
+  }});
+  assert.match(result.review,/OTHER \(saateleht, summa\)/);
+  assert.equal(run.finishes.length,1);
+});
+
+test('never report success if a delivery receipt cannot be read back', async () => {
+  const run=scenario();
+  const rpc=run.ctx.rpc;
+  run.ctx.rpc=async(name,args)=>{
+    const result=await rpc(name,args);
+    if(args.p_op==='view'&&run.finishes.length)result.fact.sent=null;
+    return result;
+  };
+  await assert.rejects(finance(run.input,run.ctx),/Saatmiskinnitust/);
+  assert.equal(run.finishes.length,1);
+});

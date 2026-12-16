@@ -13,11 +13,13 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
  try{
    const raw=await request.text()
    if(raw.length>4096)return fail('Kontrolli sisendit.')
-   const {confirm,approval,statusOnly,destination}=JSON.parse(raw)
-   if(statusOnly!==true&&(typeof confirm!=='boolean'||(confirm&&!approval?.token)))return fail('Ava eelvaade uuesti.')
+   const {confirm,approval,statusOnly,reviewOnly,destination,mode}=JSON.parse(raw)
+   const readOnly=reviewOnly===true||statusOnly===true
+   if(readOnly&&confirm!==undefined)return fail('Kontroll ei luba saatmist.')
+   if(!readOnly&&(typeof confirm!=='boolean'||(confirm&&(!approval?.token||mode!=='direct'))))return fail('Värskenda lehte ja ava uus eelvaade.')
    const db=await createClient()
    const {data,error}=await db.functions.invoke('job-invoice',{body:{
-     op:statusOnly===true?'fin_assistant_status':confirm?'fin_enqueue':'fin_preview',job_id:id,...(confirm?{confirm:true,id:approval.id,rev:approval.rev,token:approval.token,version:approval.version,sheet_id:approval.sheet_id}:statusOnly===true?{}:{destination})
+     op:reviewOnly===true?'fin_review':statusOnly===true?'fin_assistant_status':confirm?'fin_send':'fin_preview',job_id:id,...(readOnly?{}:confirm?{confirm:true,id:approval.id,rev:approval.rev,token:approval.token,version:approval.version,sheet_id:approval.sheet_id}:{destination})
    }})
    if(error||!data){
      const result=await error?.context?.json?.().catch(()=>null)

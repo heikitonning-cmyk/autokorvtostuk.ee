@@ -118,7 +118,7 @@ export function InvoiceDelivery({jobId,manager,input,initialCode,initialReceipt}
    try{
      const response=await fetch('/api/jobs/'+encodeURIComponent(jobId)+'/invoice-delivery',{
        method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',signal:controller.signal,
-       body:JSON.stringify(confirm?{confirm:true,approval:preview}:{confirm:false,destination:{method,email:email.trim(),code:code.trim()}}),
+       body:JSON.stringify(confirm?{confirm:true,mode:'direct',approval:preview}:{confirm:false,destination:{method,email:email.trim(),code:code.trim()}}),
      })
      const data=await response.json()
      if(!mounted.current||controller.signal.aborted)return
@@ -130,11 +130,11 @@ export function InvoiceDelivery({jobId,manager,input,initialCode,initialReceipt}
      }
      if(data.receipt||data.task)return
      if(!confirm&&data.approval)setPreview(data.approval)
-     else throw new Error('Arveülesande tulemus vajab kontrollimist.')
+     else throw new Error('Kontrolli arve olekut e-arveldajas.')
    }catch(error){
      if(mounted.current&&!controller.signal.aborted){
        setPreview(null)
-       setMessage(error instanceof Error?error.message:'Ühendus katkes. Kontrolli arveülesande olekut.')
+       setMessage(error instanceof Error?error.message:'Ühendus katkes. Kontrolli arve olekut.')
        if(confirm)setStatusReady(false)
      }
    }finally{
@@ -159,15 +159,15 @@ export function InvoiceDelivery({jobId,manager,input,initialCode,initialReceipt}
    {preview&&<dialog ref={dialog} aria-label="Arve eelvaade" onCancel={event=>{if(busy)event.preventDefault();else setPreview(null)}} style={{width:'min(92vw,26rem)',maxHeight:'85dvh',border:0,borderRadius:18,padding:20,margin:'auto',color:'inherit'}}>
     <div className="stack">
      <h2>Arve {preview.number} · {amount(preview.total)}</h2>
-     <small>Arvenumber kinnitatakse koostamisel.</small>
+     <small>Eelvaade kehtib 3 minutit. Arvenumber kinnitatakse koostamisel.</small>
      <div><strong>{preview.party}</strong> {preview.code}<br/>{preview.destination}</div>
      <div>{preview.description}<br/>Arve kuupäev {preview.date.split('-').reverse().join('.')}<br/>Tähtaeg {preview.due.split('-').reverse().join('.')} · KM {amount(preview.vat)}</div>
      {preview.notes&&<small>{preview.notes}</small>}
      {preview.newClient&&<small>Ettevõte lisatakse e-arveldajasse uue kliendina.</small>}
-     <p>Kinnitan selle arve loomise ja saatmise näidatud saajale ning annan ülesande Assistendile.</p>
+     <p>Kinnitamisel koostab e-arveldaja arve ja saadab selle näidatud saajale.</p>
      <div className="action-grid two">
       <button type="button" className="button secondary" disabled={busy} onClick={()=>setPreview(null)}>Tagasi</button>
-      <button type="button" className="button primary" disabled={busy} onClick={()=>perform(true)}>{busy?'Edastan…':'Kinnitan'}</button>
+      <button type="button" className="button primary" disabled={busy} onClick={()=>perform(true)}>{busy?'Saadan…':'Kinnita ja saada arve'}</button>
      </div>
     </div>
    </dialog>}
@@ -179,6 +179,6 @@ export function InvoiceDelivery({jobId,manager,input,initialCode,initialReceipt}
    </div>
    {method==='email'&&<label>Arve saaja e-post<input ref={emailField} type="email" autoCapitalize="none" disabled={busy} value={email} onChange={event=>{setEmail(event.target.value);setMessage('')}}/></label>}
    {message&&<p className="alert danger" role="alert">{message}</p>}
-   <button className="button primary wide" type="button" disabled={busy} onClick={()=>perform(false)}>{busy?(preview?'Edastan…':'Kontrollin…'):'Saada arve'}</button>
+   <button className="button primary wide" type="button" disabled={busy} onClick={()=>perform(false)}>{busy?(preview?'Saadan…':'Kontrollin…'):'Ava arve eelvaade'}</button>
  </div>
 }

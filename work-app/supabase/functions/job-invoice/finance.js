@@ -178,6 +178,39 @@ async function pages(cfg,path,transport){
  }
  return out;
 }
+// A historical, inconclusive delivery can only be inspected here. Never claim,
+// clear a lock, generate an approval token or write to the external ledger.
+async function reviewJob(f,d,cfg,transport){
+ if(!f?.signed||f.delivery!=="unknown"||!d||d.kind!=="sale"||d.job_id!==f.job_id||
+    d.body?.delivery?.sheet_id!==f.sheet_id||!f.sheet||!f.customer||!d.body.number||
+    !okDate(f.workday)||!Number.isSafeInteger(f.total)||f.total<=0)
+   fail("Selle arve varasemat katset ei saanud üheselt tuvastada.");
+ const code=String(f.code||d.body.delivery.code||"");
+ const read=path=>transport(cfg,path,"GET");
+ const clients=await pages(cfg,"clients",(_,path)=>read(path));
+ const same=clients.filter(c=>(code&&String(c.code)===code)||norm(c.name)===norm(f.customer));
+ const sales=await pages(cfg,"sale_invoices",(_,path)=>read(path));
+ const sheet=String(f.sheet);
+ const matching=[];
+ for(const x of sales){
+   if(!Number.isSafeInteger(x?.id)||x.id<1||!okDate(x.create_date)||!x.number||cents(x.gross_price)==null)
+     fail("E-arveldaja arveloendit ei saanud üheselt kontrollida.");
+   const number=String(x.number)===String(d.body.number);
+   const party=same.some(c=>String(c.id)===String(x.clients_id))||norm(x.client_name)===norm(f.customer);
+   const amount=cents(x.gross_price)===f.total;
+   const note=String(x.notes||"").includes(sheet);
+   if(!number&&!note&&!(x.create_date>=f.workday&&(amount||party)))continue;
+   if(matching.length>=6)fail("Võimalikke vasteid on mitu. Kontrolli neid e-arveldajas.");
+   const detail=await read("sale_invoices/"+x.id);
+   if(String(detail.number)!==String(x.number)||!Array.isArray(detail.items))fail("Võimaliku arve andmed jäid kontrollimata.");
+   const reference=note||String(detail.notes||"").includes(sheet)||detail.items.some(l=>String(l.custom_title||"").includes(sheet));
+   const reasons=[number&&"number",reference&&"saateleht",party&&"klient",amount&&"summa"].filter(Boolean);
+   matching.push(String(x.number).slice(0,30)+" ("+reasons.join(", ")+")");
+ }
+ const clientInfo=same.length?"Kliendikaardi vasteid "+same.length+".":"Nime ega registrikoodi järgi kliendikaarti ei leitud.";
+ const finding=matching.length?"Võimalikud vasted "+matching.join(", ")+".":"Arvenumbrile "+d.body.number+" ega saatelehele "+sheet+" vastet ei leitud. Alates tööpäevast pole ka sama kliendi ega sama summaga arvet.";
+ return {review:"Kontrollitud "+sales.length+" müügiarvet. "+finding+" "+clientInfo+" Saatmise lukk jäi alles."};
+}
 async function resolveJob(f,cfg,transport){
  const clients=await pages(cfg,"clients",transport);
  const matches=clients.filter(c=>!c.is_deleted&&((f.code&&String(c.code)===f.code)||norm(c.name)===norm(f.customer)));
@@ -213,8 +246,12 @@ export async function finance(input,{env,rpc,actor,transport=connect}) {
  const check=()=>{if(!uid.test(docId)||!Number.isInteger(rev)||rev<0)fail("Vigane versioon.")};
  const confirm=()=>{check();if(input.confirm!==true||!uid.test(input.token))fail("Kinnita konkreetne eelvaade.")};
  if(op==="fin_capabilities")return {send:managerSend(actor,cfg,env)};
- if(!['fin_preview','fin_send'].includes(op)||!uid.test(job_id))fail("Vigane päring.");
+ if(!['fin_review','fin_preview','fin_send'].includes(op)||!uid.test(job_id))fail("Vigane päring.");
  let {fact:f,doc:d}=await dispatch("view");
+ if(op==="fin_review"){
+   if(input.confirm!==undefined||!managerSend(actor,cfg,env))fail("Kontrollimiseks puudub õigus või ühendus.");
+   return reviewJob(f,d,cfg,transport);
+ }
  if(f?.delivery)return {receipt:{state:f.delivery,method:f.method,sent_at:f.sent,invoice_number:d?.body?.number,
    failure_stage:f.delivery==="sent"?null:f.failure_stage??null,failure_message:f.delivery==="sent"?null:f.failure_message??null}};
  if(!managerSend(actor,cfg,env))fail("Juhataja saatmisõigus või ühendus puudub.");
@@ -296,7 +333,14 @@ export async function finance(input,{env,rpc,actor,transport=connect}) {
    failure_stage=stage;
    failure_message=error instanceof RikRequestError?error.message:failureMessages[stage];
  }
- await dispatch("finish",{id:d.id,rev:claimed.rev,remote_id,result,failure_stage,failure_message});
- return {receipt:{state:result,sent_at:result==="sent"?new Date().toISOString():null,method:f.method,invoice_number:b.number,failure_stage,failure_message}};
+ const finished=await dispatch("finish",{id:d.id,rev:claimed.rev,remote_id,result,failure_stage,failure_message});
+ if(result==="sent"){
+   if(finished?.state!=="created"||finished.id!==d.id)fail("Saatmise salvestamist ei saanud kinnitada. Kontrolli e-arveldajat.");
+   const saved=await dispatch("view");
+   if(saved?.fact?.delivery!=="sent"||!saved.fact.sent||saved.doc?.id!==d.id||
+      saved.doc.body?.number!==b.number||saved.fact.method!==f.method)fail("Saatmiskinnitust ei saanud kontrollida. Kontrolli e-arveldajat.");
+   return {receipt:{state:"sent",sent_at:saved.fact.sent,method:saved.fact.method,invoice_number:b.number,failure_stage:null,failure_message:null}};
+ }
+ return {receipt:{state:result,sent_at:null,method:f.method,invoice_number:b.number,failure_stage,failure_message}};
 }
 

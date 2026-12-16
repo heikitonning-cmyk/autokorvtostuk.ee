@@ -1,6 +1,6 @@
 const owner = "7a526b14-5852-422c-8dcf-14afbc726fb1";
 const allowedOrigin = "https://app.autokorvtostuk.ee";
-const operations = new Set(["fin_capabilities", "fin_preview", "fin_send", "fin_enqueue", "fin_assistant_status", "fin_assistant_capabilities", "fin_google_config", "fin_google_status", "fin_google_connect"]);
+const operations = new Set(["fin_capabilities", "fin_review", "fin_preview", "fin_send", "fin_enqueue", "fin_assistant_status", "fin_assistant_capabilities", "fin_google_config", "fin_google_status", "fin_google_connect"]);
 const inputFields = ["op", "job_id", "destination", "confirm", "id", "rev", "token", "version", "sheet_id", "code", "verifier"];
 const rpcOperations = {
   ek_dispatch: new Set(["view", "claim", "finish"]),
