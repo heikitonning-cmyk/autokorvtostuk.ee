@@ -28,10 +28,7 @@ export function InvoicePanel({invoice,sheet,payer,job}:{invoice:TrackedInvoice;s
       :(sendable||invoice.receipt?.state==='sending')&&sheet&&input?<InvoiceDelivery key={`${invoice.job_id}:${invoice.version}`} jobId={invoice.job_id} manager input={{...input,email:recipient?.email||'',registryCode:input.registryCode}} initialCode={recipient?.registryCode} initialReceipt={invoice.receipt} total={sheet.snapshot.total}/>
       :<InvoiceBadge invoice={invoice} today={today}/>}
     {invoice.receipt?.state==='sent'&&<DeliveryHistoryCheck jobId={invoice.job_id}/>}
-    <details>
-      <summary>{draft?'Arve käsitsi märkimine':'Arve andmed ja maksed'}</summary>
-      <div className="top-gap"><InvoiceForm key={invoice.version} invoice={invoice} today={today} defaultPayer={input?.customer||payer||''}/></div>
-    </details>
+    <InvoiceForm key={invoice.version} invoice={invoice} today={today} defaultPayer={input?.customer||payer||''}/>
   </section>
 }
 

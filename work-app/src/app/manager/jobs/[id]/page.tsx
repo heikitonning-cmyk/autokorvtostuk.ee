@@ -31,11 +31,13 @@ export default async function JobPage({ params, searchParams }: { params: Promis
     {query.saved && <div className="alert success">Töö salvestatud.</div>}
     {query.error && <div role="alert" className="alert danger">{query.error==='delete-detail'&&typeof query.message==='string'?query.message:query.error==='delete-sheet'?'Tööl on allkirjastatud saateleht. Proovitöö eemaldamiseks märgi kustutamise juures ka saatelehe ja allkirja kustutamine.':query.error==='delete-invoice'?'Tööga on seotud arve. Seda tööd ei saa jäädavalt kustutada; vajadusel tühista töö.':'Toiming ebaõnnestus. Proovi uuesti.'}</div>}
     <h1>{job.address||'Töö'}</h1>
+    {!invoice&&!job.customer_pricing?.non_billable&&(isActiveJob(job)||isCompletedJob(job))&&
+      <section id="job-invoice" className="detail-card" aria-label="Töö ja arve olek">
+        <StartInvoiceForm jobId={id} completed={isCompletedJob(job)}/>
+      </section>}
     {showFirst&&documents}
     {job.status!=='tuhistatud'&&<WorkDayForm key={`${job.updated_at}-${dayData?.day?.revision??0}-${dayData?.entries.map(e=>e.updated_at).join()??''}`} data={formData} waitingJob={!job.planned_date?job:undefined} focusJobId={id} pricing={pricing} {...refs} requestId={crypto.randomUUID()}/>}
     {!showFirst&&documents}
-    {!invoice&&!job.customer_pricing?.non_billable&&(isActiveJob(job)||isCompletedJob(job))&&
-      <details className="detail-card"><summary>Arve käsitsi märkimine</summary><StartInvoiceForm jobId={id} completed={isCompletedJob(job)}/></details>}
     <JobPhotos manager jobId={id} photos={job.job_photos??[]} />
     <details className="detail-card"><summary>Töö andmed ja kontakt</summary><div className="top-gap"><SimpleJobDetails job={job} /></div></details>
     {!job.actual_work_time&&<CustomerPriceSummary job={job} invoice={invoice}/>}
