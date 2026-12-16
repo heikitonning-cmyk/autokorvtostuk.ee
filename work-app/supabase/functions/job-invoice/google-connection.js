@@ -1,16 +1,14 @@
-import { readiness } from "./assistant-mail.js";
+import { readiness, requestedScopes, userInfoUrl, exactGrant, verifiedSender } from "./assistant-mail.js";
 
 const mailbox = "autokorvtostuk@gmail.com";
 const redirectUri = "https://app.autokorvtostuk.ee/api/invoice-assistant/google/callback";
-const scopeRoot = "https://www.googleapis.com/auth/";
-const requestedScopes = Object.freeze([scopeRoot + "gmail.send", scopeRoot + "gmail.readonly"]);
 const maxResponseBytes = 65536;
 const credential = /^[\x21-\x7e]{4,8192}$/;
 const messages = {
   google_configuration: "Tööäpi Google’i ühenduse klient on seadistamata.",
   google_input: "Google’i kinnituskood või turvakontroll puudub või on vigane. Alusta ühendamist tööäpist uuesti.",
   google_exchange: "Google’i ühendust ei saanud kinnitada. Alusta vajadusel ühendamist tööäpist uuesti.",
-  google_scope: "Google ei andnud teavituste saatmiseks ja järelkontrolliks vajalikku Gmaili luba.",
+  google_scope: "Google’i õigused ei vasta tööäpi vajadustele. Luba ainult konto tuvastamine ja kirjade saatmine.",
   google_identity: "Vali Google’i kinnituses Autokorvtõstuki konto autokorvtostuk@gmail.com.",
   google_refresh: "Google ei väljastanud uut taustatöö volitust. Alusta ühendamist tööäpist uuesti.",
   google_storage: "Google’i ühenduse salvestamist ei saanud kinnitada. Kontrolli ühenduse olekut tööäpis.",
@@ -133,15 +131,13 @@ export async function googleConnection(input, { env, rpc, fetchImpl = fetch }) {
   if (typeof token.refresh_token !== "string" || !credential.test(token.refresh_token)) {
     throw new GoogleConnectionError("google_refresh", { stage: "token" });
   }
-  const scopes = new Set(typeof token.scope === "string" && token.scope.length <= 8192 ? token.scope.split(/\s+/) : []);
-  const full = scopes.has("https://mail.google.com/") || scopes.has(scopeRoot + "gmail.modify");
-  if (!full && !requestedScopes.every(scope => scopes.has(scope))) {
+  if (!exactGrant(token.scope)) {
     throw new GoogleConnectionError("google_scope", { stage: "token", reason: "insufficient_scope" });
   }
-  const profile = await request(fetchImpl, "https://gmail.googleapis.com/gmail/v1/users/me/profile", {
+  const profile = await request(fetchImpl, userInfoUrl, {
     method: "GET", headers: { Authorization: "Bearer " + token.access_token },
   }, "profile");
-  if (typeof profile.emailAddress !== "string" || profile.emailAddress.toLowerCase() !== mailbox) {
+  if (!verifiedSender(profile)) {
     throw new GoogleConnectionError("google_identity", { stage: "profile" });
   }
   let stored;

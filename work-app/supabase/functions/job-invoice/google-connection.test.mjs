@@ -6,12 +6,12 @@ import { createInvoiceHandler } from "./handler.js";
 const owner = "7a526b14-5852-422c-8dcf-14afbc726fb1";
 const mailbox = "autokorvtostuk@gmail.com";
 const callback = "https://app.autokorvtostuk.ee/api/invoice-assistant/google/callback";
-const scopes = ["https://www.googleapis.com/auth/gmail.send", "https://www.googleapis.com/auth/gmail.readonly"];
+const scopes = ["openid", "email", "https://www.googleapis.com/auth/gmail.send"];
 const input = { op: "fin_google_connect", code: "4/fake-authorization-code", verifier: "v".repeat(43) };
 const token = { access_token: "fake-access-token", refresh_token: "fake-refresh-token", token_type: "Bearer", scope: scopes.join(" ") };
 const root = "https://example.supabase.co";
 const tokenUrl = "https://oauth2.googleapis.com/token";
-const profileUrl = "https://gmail.googleapis.com/gmail/v1/users/me/profile";
+const profileUrl = "https://openidconnect.googleapis.com/v1/userinfo";
 
 function setup(options = {}) {
   const calls = [];
@@ -33,7 +33,7 @@ function setup(options = {}) {
       }
       if (url === profileUrl) {
         if (options.profileError) throw options.profileError;
-        return options.profileResponse || Response.json({ emailAddress: options.mailbox ?? mailbox });
+        return options.profileResponse || Response.json({ sub: "example-google-id", email: options.mailbox ?? mailbox, email_verified: true });
       }
       throw new Error("Unexpected destination");
     },
@@ -48,7 +48,7 @@ function noSecrets(value) {
   }
 }
 
-test("Google config contains only the work-app callback, public client ID and two necessary Gmail scopes", async () => {
+test("Google config contains only the work-app callback, public client ID and account identity and send scopes", async () => {
   const x = setup();
   const result = await googleConnection({ op: "fin_google_config", redirect_uri: "https://attacker.example", mailbox: "other@example.com", scopes: ["drive"] }, x.ctx);
   assert.deepEqual(result, { client_id: "public-client-id.apps.googleusercontent.com", redirect_uri: callback, mailbox, scopes });
@@ -73,8 +73,8 @@ test("one OAuth exchange validates the fixed mailbox before saving only the inde
   noSecrets(result);
 });
 
-test("send/read, modify and full-mail grants are recognized without adding another permission request", async () => {
-  for (const scope of [scopes.join(" "), "https://www.googleapis.com/auth/gmail.modify", "https://mail.google.com/"]) {
+test("Google may return the canonical email scope in either token response", async () => {
+  for (const scope of [scopes.join(" "), "https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/gmail.send openid"]) {
     const x = setup({ token: { scope } });
     assert.equal((await googleConnection(input, x.ctx)).connected, true);
     assert.equal(x.calls[0].init.body.has("scope"), false);
@@ -85,7 +85,10 @@ test("missing refresh token, malformed token or insufficient actual scopes never
   for (const patch of [
     { access_token: "" }, { access_token: [token.access_token] }, { access_token: "bad\ntoken" },
     { refresh_token: undefined }, { refresh_token: "" }, { refresh_token: "bad token" }, { refresh_token: "x".repeat(8193) },
-    { token_type: "Other" }, { scope: undefined }, { scope: scopes[0] }, { scope: scopes[1] },
+    ...["https://mail.google.com/", "https://www.googleapis.com/auth/gmail.readonly",
+      "https://www.googleapis.com/auth/gmail.modify", "https://www.googleapis.com/auth/gmail.compose",
+      "https://www.googleapis.com/auth/drive"].map(extra => ({ scope: scopes.join(" ") + " " + extra })),
+    { scope: "openid email" }, { token_type: "Other" }, { scope: undefined }, { scope: scopes[0] }, { scope: scopes[1] },
     { scope: "https://www.googleapis.com/auth/gmail.compose " + scopes[1] },
   ]) {
     const x = setup({ token: patch });
@@ -100,7 +103,10 @@ test("missing refresh token, malformed token or insufficient actual scopes never
 });
 
 test("login_hint is not trusted: a different or missing Gmail profile blocks persistence", async () => {
-  for (const options of [{ mailbox: "other@example.com" }, { profileResponse: Response.json({}) }, { profileResponse: Response.json({ emailAddress: [mailbox] }) }]) {
+  for (const options of [{ mailbox: "other@example.com" },
+      { profileResponse: Response.json({ sub: "example", email: mailbox, email_verified: false }) },
+      { profileResponse: Response.json({ sub: "example", email: mailbox, email_verified: "true" }) },
+      { profileResponse: Response.json({ email: mailbox, email_verified: true }) }, { profileResponse: Response.json({}) }, { profileResponse: Response.json({ emailAddress: [mailbox] }) }]) {
     const x = setup(options);
     await assert.rejects(googleConnection(input, x.ctx), error => error instanceof GoogleConnectionError && error.code === "google_identity");
     assert.deepEqual(x.rpcCalls, []);

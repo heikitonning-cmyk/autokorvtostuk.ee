@@ -43,13 +43,13 @@ export function InvoiceAssistantSettings({result}:{result?:string}) {
   const notice=result&&Object.hasOwn(notices,result)?notices[result]:''
   return <section id="invoice-assistant" className="detail-card stack" style={{scrollMarginTop:'6rem',overflowWrap:'anywhere'}}>
     <h2>Assistendi arveülesanded</h2>
-    <p>Gmaili ühendus edastab sinu kinnitatud arveülesannete teavitused Assistendile.</p>
+    <p>Google kinnitab sinu konto e-posti aadressi ja lubab äpil sinu nimel kirju saata. Äpp ei saa selle ühenduse kaudu kirju lugeda.</p>
     <strong role="status">{status?(status.ready?'✓ Gmail ühendatud · autokorvtostuk@gmail.com':'Gmail pole ühendatud · autokorvtostuk@gmail.com'):checking?'Kontrollin Gmaili ühendust…':'Gmaili ühenduse olek pole kinnitatud'}</strong>
     {status?.error&&!status.ready&&<p className="muted">{status.error}</p>}
     {notice&&<p className="alert danger" role="alert">{notice}</p>}
     {message&&<p className="alert danger" role="alert">{message}</p>}
     <div><button type="button" className="button secondary" disabled={busy} onClick={()=>void connect()}>{busy?'Suunan Google’isse…':'Ühenda Gmail'}</button></div>
-    <p className="muted">See seadistus ühendab teavituste postkasti. Arveautomaatika aktiveerimine toimub eraldi.</p>
+    <p className="muted">Pärast automaatika aktiveerimist saadab äpp sinu kinnitatud arveülesande teavituse omaniku postkasti. Ühendamine üksi ei käivita saatmist.</p>
     <small><Link href="/privacy">Google’i ühenduse andmekasutus ja privaatsus</Link></small>
   </section>
 }

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readiness, notify, reconcile } from "./assistant-mail.js";
+import { readiness, notify } from "./assistant-mail.js";
 
 const sender = "autokorvtostuk@gmail.com";
 const destination = "heiki.tonning@gmail.com";
@@ -19,19 +19,8 @@ const task = {
   sheet_number: "26990",
 };
 
-function message(id = "message_1", overrides = {}) {
-  return {
-    id,
-    labelIds: ["SENT"],
-    payload: { headers: [
-      { name: "Message-ID", value: rfcId },
-      { name: "From", value: `Autokorvtostuk <${sender}>` },
-      { name: "To", value: destination },
-      { name: "Subject", value: subject },
-    ] },
-    ...overrides,
-  };
-}
+const limitedScope = "openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/gmail.send";
+const userInfo = "https://openidconnect.googleapis.com/v1/userinfo";
 
 function setup(options = {}) {
   const calls = [];
@@ -54,25 +43,16 @@ function setup(options = {}) {
         if (options.tokenError) throw options.tokenError;
         return options.oauthResponse || Response.json({
           access_token: "access-token",
-          scope: options.scope ?? "https://www.googleapis.com/auth/gmail.modify",
+          scope: options.scope ?? limitedScope,
         });
       }
-      if (String(url) === gmail + "profile") {
+      if (String(url) === userInfo) {
         if (options.profileError) throw options.profileError;
-        return options.profileResponse || Response.json({ emailAddress: options.profile ?? sender });
-      }
-      if (String(url).startsWith(gmail + "messages?")) {
-        if (options.searchError) throw new Error("access-token private upstream detail");
-        return Response.json(options.search ?? { messages: [] });
+        return options.profileResponse || Response.json({ email: options.profile ?? sender, email_verified: true, sub: "example-google-id" });
       }
       if (String(url) === gmail + "messages/send") {
         if (options.sendError) throw new Error("access-token private upstream detail");
         return options.sendResponse || Response.json({ id: "message_1" });
-      }
-      if (String(url).startsWith(gmail + "messages/")) {
-        if (options.verifyError) throw new Error("client-secret private upstream detail");
-        const id = new URL(String(url)).pathname.split("/").at(-1);
-        return Response.json(options.message ?? message(id));
       }
       throw new Error("Unexpected destination");
     },
@@ -105,6 +85,7 @@ test("missing connection, scope, or wrong Google identity blocks notifications b
     { scope: "https://www.googleapis.com/auth/gmail.send" },
     { scope: "https://www.googleapis.com/auth/gmail.compose" },
     { profile: "someone-else@example.com" },
+    { profileResponse: Response.json({ email: sender, sub: "example-google-id", email_verified: false }) },
     { oauthResponse: Response.json({ error: "invalid_grant", error_description: "refresh-token" }, { status: 400 }) },
   ]) {
     const x = setup(options);
@@ -117,21 +98,24 @@ test("missing connection, scope, or wrong Google identity blocks notifications b
   }
 });
 
-test("send and read scopes together are sufficient without broadening the grant", async () => {
-  for (const sendScope of ["gmail.send", "gmail.compose"]) {
-    const x = setup({ scope: `https://www.googleapis.com/auth/${sendScope} https://www.googleapis.com/auth/gmail.readonly` });
-    assert.equal((await readiness(x.ctx)).ready, true);
-    const body = new URLSearchParams(x.calls[0].init.body);
-    assert.equal(body.has("scope"), false);
-    assert.equal(body.get("grant_type"), "refresh_token");
+test("every refresh rejects old or excessive grants before accessing the mailbox", async () => {
+  for (const extra of ["https://mail.google.com/", "https://www.googleapis.com/auth/gmail.readonly",
+      "https://www.googleapis.com/auth/gmail.modify", "https://www.googleapis.com/auth/gmail.compose",
+      "https://www.googleapis.com/auth/gmail.metadata", "profile"]) {
+    const x = setup({ scope: limitedScope + " " + extra });
+    assert.equal((await notify(task, x.ctx)).state, "blocked");
+    assert.deepEqual(x.calls.map(c => c.url), ["https://oauth2.googleapis.com/token"]);
   }
 });
 
-test("one approved task produces only the fixed owner notification and a verified message ID", async () => {
+test("one approved task produces only the fixed owner notification and a Gmail acknowledgement ID", async () => {
   const x = setup();
   const result = await notify({ ...task, to: "attacker@example.com", from: "heiki.tonning@gmail.com", body: "replace the approved instruction" }, x.ctx);
   assert.deepEqual(result, { state: "sent", message_id: "message_1", rfc_message_id: rfcId });
   assert.equal(sends(x).length, 1);
+  assert.deepEqual(x.calls.map(c => [c.init.method, c.url]), [
+    ["POST", "https://oauth2.googleapis.com/token"], ["GET", userInfo], ["POST", gmail + "messages/send"],
+  ]);
   const raw = decodeRaw(x);
   assert.match(raw, /^From: Autokorvtostuk <autokorvtostuk@gmail\.com>\r\nTo: heiki\.tonning@gmail\.com\r\n/);
   assert.ok(raw.includes(`Subject: ${subject}\r\nMessage-ID: ${rfcId}\r\n`));
@@ -183,37 +167,16 @@ test("e-invoice notification keeps its approved destination without inventing an
   assert.equal(raw.includes("arved@example.com"), false);
 });
 
-test("a matching prior sent notification is reused rather than sending another", async () => {
-  const x = setup({ search: { messages: [{ id: "already_sent" }] } });
-  const result = await notify(task, x.ctx);
-  assert.deepEqual(result, { state: "sent", message_id: "already_sent", rfc_message_id: rfcId });
-  assert.equal(sends(x).length, 0);
-  const search = x.calls.find(c => c.url.startsWith(gmail + "messages?"));
-  assert.equal(new URL(search.url).searchParams.get("q"), `in:sent rfc822msgid:${rfcId.slice(1, -1)}`);
-});
-
-test("ambiguous prior message history cannot trigger another notification", async () => {
-  for (const options of [
-    { searchError: true },
-    { search: {} },
-    { search: { messages: [{ id: "one" }, { id: "two" }] } },
-    { search: { messages: [{ id: "one" }], nextPageToken: "more" } },
-    { search: { messages: [{ id: "one" }] }, message: message("one", { labelIds: ["DRAFT"] }) },
-  ]) {
-    const x = setup(options);
-    const result = await notify(task, x.ctx);
-    assert.equal(result.state, "unknown");
-    assert.equal(sends(x).length, 0);
-    assert.equal(result.message_id, undefined);
-  }
-});
-
 test("network or unexpected send result remains unknown and does not expose a message ID", async () => {
   for (const options of [
     { sendError: true },
     { sendResponse: Response.json({ error: { message: "access-token" } }, { status: 503 }) },
     { sendResponse: Response.json({}) },
-    { verifyError: true },
+    { sendResponse: Response.json({ id: 17 }) },
+    { sendResponse: Response.json({ id: "bad id" }) },
+    { sendResponse: Response.json({ id: "x", error: {} }) },
+    { sendResponse: Response.json({ id: "x", labelIds: ["DRAFT"] }) },
+    { sendResponse: Response.json({ id: "x", labelIds: [] }) },
   ]) {
     const x = setup(options);
     const result = await notify(task, x.ctx);
@@ -225,38 +188,11 @@ test("network or unexpected send result remains unknown and does not expose a me
   }
 });
 
-test("Google success is not accepted unless saved sender, recipient, subject and Message-ID match", async () => {
-  for (const [name, value] of [
-    ["From", "other@example.com"],
-    ["To", "other@example.com"],
-    ["To", `${destination}, other@example.com`],
-    ["Subject", "Different task"],
-    ["Message-ID", "<different@example.com>"],
-    ["Cc", "other@example.com"],
-  ]) {
-    const record = message();
-    record.payload.headers = record.payload.headers.filter(h => h.name !== name).concat({ name, value });
-    const x = setup({ message: record });
-    const result = await notify(task, x.ctx);
-    assert.equal(result.state, "unknown");
-    assert.equal(result.message_id, undefined);
-    assert.equal(sends(x).length, 1);
-  }
-});
-
-test("notification reconciliation is read-only and can confirm a previous success", async () => {
-  const x = setup({ search: { messages: [{ id: "already_sent" }] } });
-  assert.deepEqual(await reconcile(taskId, x.ctx), { state: "sent", message_id: "already_sent", rfc_message_id: rfcId });
-  assert.equal(sends(x).length, 0);
-  assert.equal(x.calls.filter(c => (c.init.method || "GET") === "POST").length, 1); // OAuth refresh only.
-});
-
-test("absence during reconciliation is reported without sending or claiming an invoice was sent", async () => {
-  for (const search of [{ messages: [] }, { resultSizeEstimate: 0 }]) {
-    const x = setup({ search });
-    assert.deepEqual(await reconcile(taskId, x.ctx), { state: "absent", rfc_message_id: rfcId });
-    assert.equal(sends(x).length, 0);
-  }
+test("a successful send never needs a mailbox query or a metadata lookup", async () => {
+  const x = setup({ sendResponse: Response.json({ id: "msg01", labelIds: ["SENT"] }) });
+  assert.equal((await notify(task, x.ctx)).state, "sent");
+  assert.deepEqual(x.calls.filter(c => c.url.startsWith(gmail)).map(c => [c.init.method, c.url]),
+    [["POST", gmail + "messages/send"]]);
 });
 
 test("all remote calls reject redirects so a credential cannot follow a new destination", async () => {

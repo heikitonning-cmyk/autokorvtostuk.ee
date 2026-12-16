@@ -2,9 +2,9 @@ export const INVOICE_GOOGLE_OWNER='7a526b14-5852-422c-8dcf-14afbc726fb1'
 export const INVOICE_GOOGLE_ORIGIN='https://app.autokorvtostuk.ee'
 export const INVOICE_GOOGLE_CALLBACK=INVOICE_GOOGLE_ORIGIN+'/api/invoice-assistant/google/callback'
 export const INVOICE_GOOGLE_MAILBOX='autokorvtostuk@gmail.com'
-export const INVOICE_GOOGLE_COOKIE='__Host-ek_invoice_google_oauth'
+export const INVOICE_GOOGLE_COOKIE='__Host-ek_invoice_google_oauth_v2'
 export const invoiceGoogleCookieOptions={httpOnly:true,secure:true,sameSite:'lax',path:'/',maxAge:600} as const
-const scopes=['https://www.googleapis.com/auth/gmail.send','https://www.googleapis.com/auth/gmail.readonly']
+const scopes=['openid','email','https://www.googleapis.com/auth/gmail.send']
 const noncePattern=/^[A-Za-z0-9_-]{43}$/
 
 export type InvoiceGoogleActor={id:string;role:string;active:boolean}
@@ -46,7 +46,7 @@ export async function createInvoiceGoogleAuthorization(config:Config,actor:Invoi
   if(!isInvoiceGoogleOwner(actor)||!Number.isSafeInteger(now))throw new Error('Gmaili saab ühendada ainult omanik.')
   if(!config||typeof config.client_id!=='string'||!/^[A-Za-z0-9._-]{1,512}$/.test(config.client_id)
     ||config.redirect_uri!==INVOICE_GOOGLE_CALLBACK||config.mailbox!==INVOICE_GOOGLE_MAILBOX
-    ||!Array.isArray(config.scopes)||config.scopes.length!==2||new Set(config.scopes).size!==2
+    ||!Array.isArray(config.scopes)||config.scopes.length!==scopes.length||new Set(config.scopes).size!==scopes.length
     ||!config.scopes.every(scope=>scopes.includes(scope)))throw new Error('Gmaili ühenduse seadistus vajab kontrollimist.')
   const state:State={
     actor:actor.id,state:base64Url(crypto.getRandomValues(new Uint8Array(32))),
@@ -55,7 +55,7 @@ export async function createInvoiceGoogleAuthorization(config:Config,actor:Invoi
   const url=new URL('https://accounts.google.com/o/oauth2/v2/auth')
   url.search=new URLSearchParams({
     client_id:config.client_id,redirect_uri:INVOICE_GOOGLE_CALLBACK,response_type:'code',
-    scope:scopes.join(' '),access_type:'offline',prompt:'consent',login_hint:INVOICE_GOOGLE_MAILBOX,
+    scope:scopes.join(' '),access_type:'offline',include_granted_scopes:'false',prompt:'consent',login_hint:INVOICE_GOOGLE_MAILBOX,
     state:state.state,code_challenge_method:'S256',code_challenge:await invoiceGooglePkceChallenge(state.verifier),
   }).toString()
   return {url:url.toString(),cookieValue:base64Url(new TextEncoder().encode(JSON.stringify(state)))}

@@ -4,16 +4,33 @@
 const sender = "autokorvtostuk@gmail.com";
 const destination = "heiki.tonning@gmail.com";
 const appOrigin = "https://app.autokorvtostuk.ee";
-const gmail = "https://gmail.googleapis.com/gmail/v1/users/me/";
+const sendUrl = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send";
 const subjectPrefix = "Tostuk24 arveulesanne ";
 const scopeRoot = "https://www.googleapis.com/auth/";
+export const requestedScopes = Object.freeze(["openid", "email", scopeRoot + "gmail.send"]);
+export const userInfoUrl = "https://openidconnect.googleapis.com/v1/userinfo";
+
+// Google may canonicalize email to userinfo.email. Enforce the identical
+// allowlist on first exchange and every refresh, including older credentials.
+export function exactGrant(scope) {
+  if (typeof scope !== "string" || scope.length > 8192) return false;
+  const granted = new Set(scope.trim().split(/\s+/).map(item =>
+    item === scopeRoot + "userinfo.email" ? "email" : item));
+  return granted.size === requestedScopes.length && requestedScopes.every(item => granted.has(item));
+}
+
+export function verifiedSender(profile) {
+  return typeof profile?.sub === "string" && profile.sub.length > 0 &&
+    profile.email_verified === true && typeof profile.email === "string" &&
+    profile.email.toLowerCase() === sender;
+}
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const messageId = /^[a-zA-Z0-9_-]{1,160}$/;
 const maxResponseBytes = 65536;
 const messages = {
   mail_not_configured: "Assistendi teavituse Google’i ühendus on seadistamata.",
   mail_not_connected: "Ühenda Assistendi teavituste saatmiseks Autokorvtõstuki Gmail.",
-  mail_permission: "Gmaili ühendus ei luba teavituse saatmist ja järelkontrolli.",
+  mail_permission: "Google’i õigused ei vasta tööäpi vajadustele. Ühenda uuesti ainult konto tuvastamise ja saatmise loaga.",
   mail_identity: "Google tagastas teise postkasti. Teavitust ei saadetud.",
   mail_unavailable: "Assistendi teavituse ühendust ei saanud kontrollida.",
   task_invalid: "Assistendi arveülesande kinnitatud andmed on puudulikud.",
@@ -180,63 +197,25 @@ async function authorizedClient({ env, rpc, fetchImpl = fetch }) {
     redirect: "error",
   }, "token");
   if (typeof token.access_token !== "string" || !token.access_token) throw new MailError("mail_not_connected", { stage: "token", failure: "invalid_response" });
-  const scopes = new Set(String(token.scope || "").split(/\s+/));
-  const full = scopes.has("https://mail.google.com/") || scopes.has(scopeRoot + "gmail.modify");
-  const canSend = full || scopes.has(scopeRoot + "gmail.send") || scopes.has(scopeRoot + "gmail.compose");
-  const canRead = full || scopes.has(scopeRoot + "gmail.readonly");
-  if (!canSend || !canRead) throw new MailError("mail_permission", { stage: "token", reason: "insufficient_scope" });
-  const api = async (path, body) => fetchJson(fetchImpl, gmail + path, {
-    method: body === undefined ? "GET" : "POST",
-    headers: { Authorization: "Bearer " + token.access_token, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    signal: AbortSignal.timeout(12000),
-    redirect: "error",
-  }, path === "profile" ? "profile" : undefined);
-  const profile = await api("profile");
-  if (typeof profile.emailAddress !== "string" || profile.emailAddress.toLowerCase() !== sender) throw new MailError("mail_identity", { stage: "profile" });
-  return api;
-}
-
-function singleAddress(value) {
-  const match = /^(?:[^<>\r\n,;]+\s+)?<([^<>\s,;]+)>$/.exec(value);
-  return (match?.[1] || value).toLowerCase();
-}
-
-async function verifiedMessage(api, id, task) {
-  if (typeof id !== "string" || !messageId.test(id)) throw new MailError("notification_unknown");
-  const params = new URLSearchParams({ format: "metadata" });
-  for (const name of ["Message-ID", "From", "To", "Subject", "Cc", "Bcc"]) params.append("metadataHeaders", name);
-  const message = await api(`messages/${id}?${params}`);
-  if (message.id !== id || !Array.isArray(message.labelIds) || !message.labelIds.includes("SENT") ||
-      message.labelIds.includes("DRAFT") || !Array.isArray(message.payload?.headers)) throw new MailError("notification_unknown");
-  const headers = message.payload.headers;
-  const one = name => {
-    const matches = headers.filter(h => typeof h.name === "string" && h.name.toLowerCase() === name);
-    if (matches.length !== 1 || typeof matches[0].value !== "string") throw new MailError("notification_unknown");
-    return matches[0].value.trim();
-  };
-  if (one("message-id") !== task.rfc_message_id || one("subject") !== task.subject ||
-      singleAddress(one("from")) !== sender || singleAddress(one("to")) !== destination ||
-      headers.some(h => /^(cc|bcc)$/i.test(h.name) && String(h.value || "").trim())) throw new MailError("notification_unknown");
-  return { state: "sent", message_id: id, rfc_message_id: task.rfc_message_id };
+  if (!exactGrant(token.scope)) throw new MailError("mail_permission", { stage: "token", reason: "insufficient_scope" });
+  if ((token.token_type !== undefined && String(token.token_type).toLowerCase() !== "bearer") ||
+      !/^[\x21-\x7e]{4,8192}$/.test(token.access_token)) {
+    throw new MailError("mail_unavailable", { stage: "token", failure: "invalid_response" });
+  }
+  const headers = { Authorization: "Bearer " + token.access_token };
+  const profile = await fetchJson(fetchImpl, userInfoUrl, {
+    method: "GET", headers, signal: AbortSignal.timeout(12000), redirect: "error",
+  }, "profile");
+  if (!verifiedSender(profile)) throw new MailError("mail_identity", { stage: "profile" });
+  // Expose just one operation. No mailbox listing, search, or message fetch.
+  return raw => fetchJson(fetchImpl, sendUrl, {
+    method: "POST", headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify({ raw }), signal: AbortSignal.timeout(12000), redirect: "error",
+  });
 }
 
 function unknown(task) {
   return { state: "unknown", rfc_message_id: task.rfc_message_id, ...safeError(new MailError("notification_unknown")) };
-}
-
-async function findSent(api, task) {
-  try {
-    const params = new URLSearchParams({ q: `in:sent rfc822msgid:${task.rfc_message_id.slice(1, -1)}`, maxResults: "2" });
-    const result = await api("messages?" + params);
-    const matches = result.messages ?? [];
-    if ((!Object.hasOwn(result, "messages") && result.resultSizeEstimate !== 0) ||
-        !Array.isArray(matches) || result.nextPageToken || matches.length > 1) return unknown(task);
-    if (!matches.length) return { state: "absent", rfc_message_id: task.rfc_message_id };
-    return await verifiedMessage(api, matches[0]?.id, task);
-  } catch {
-    return unknown(task);
-  }
 }
 
 function rawMessage(task) {
@@ -287,24 +266,17 @@ export async function notify(input, ctx) {
   } catch (error) {
     return { state: "blocked", ...(task ? { rfc_message_id: task.rfc_message_id } : {}), ...safeError(error) };
   }
-  const existing = await findSent(api, task);
-  if (existing.state !== "absent") return existing;
+  // The caller has already atomically consumed the owner's approval and
+  // created this task. Never repeat a POST, even if Google times out.
   try {
-    const result = await api("messages/send", { raw: rawMessage(task) });
-    return await verifiedMessage(api, result.id, task);
+    const result = await api(rawMessage(task));
+    if (result.error || typeof result.id !== "string" || !messageId.test(result.id) ||
+        (result.labelIds !== undefined && (!Array.isArray(result.labelIds) ||
+          result.labelIds.includes("DRAFT") || !result.labelIds.includes("SENT")))) return unknown(task);
+    // This acknowledges only the notification. Invoice delivery still needs
+    // an independent receipt from e-arveldaja.
+    return { state: "sent", message_id: result.id, rfc_message_id: task.rfc_message_id };
   } catch {
-    // The provider may have accepted the send before the connection failed.
-    // Reconcile this same RFC Message-ID; never retry the POST automatically.
     return unknown(task);
-  }
-}
-
-export async function reconcile(taskId, ctx) {
-  let task;
-  try {
-    task = taskIdentity(taskId);
-    return await findSent(await authorizedClient(ctx), task);
-  } catch {
-    return task ? unknown(task) : { state: "unknown", ...safeError(new MailError("task_invalid")) };
   }
 }

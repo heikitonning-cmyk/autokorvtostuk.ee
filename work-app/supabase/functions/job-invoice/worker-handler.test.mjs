@@ -299,7 +299,7 @@ test('setup proof and an invoice execution capability are separate authorities',
   assert.equal(x.calls[0].args.p_op,'capabilities');
 });
 
-test('readiness proof grants only exact read-only business mailbox access',async()=>{
+test('readiness proof permits only the fixed invoice connection credential lookup',async()=>{
   const x=await setupProbe({mailReady:async ctx=>{
     const value=await ctx.rpc('ek_invoice_google_token',{});
     assert.equal(value,'fake-refresh-secret');

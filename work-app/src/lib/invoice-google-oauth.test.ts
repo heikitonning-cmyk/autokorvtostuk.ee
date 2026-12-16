@@ -6,7 +6,7 @@ const now=Date.parse('2026-12-15T20:00:00Z')
 const owner={id:'7a526b14-5852-422c-8dcf-14afbc726fb1',role:'manager',active:true}
 const origin='https://app.autokorvtostuk.ee'
 const callback=origin+'/api/invoice-assistant/google/callback'
-const config={client_id:'test-client.apps.googleusercontent.com',redirect_uri:callback,mailbox:'autokorvtostuk@gmail.com',scopes:['https://www.googleapis.com/auth/gmail.send','https://www.googleapis.com/auth/gmail.readonly']}
+const config={client_id:'test-client.apps.googleusercontent.com',redirect_uri:callback,mailbox:'autokorvtostuk@gmail.com',scopes:['openid','email','https://www.googleapis.com/auth/gmail.send']}
 
 const readCookie=(value:string)=>JSON.parse(Buffer.from(value,'base64url').toString('utf8'))
 const writeCookie=(value:unknown)=>Buffer.from(JSON.stringify(value)).toString('base64url')
@@ -46,6 +46,7 @@ test('authorization fixes the Google endpoint, account, callback and minimal sco
   assert.equal(url.searchParams.get('redirect_uri'),callback)
   assert.equal(url.searchParams.get('login_hint'),config.mailbox)
   assert.equal(url.searchParams.get('scope'),config.scopes.join(' '))
+  assert.equal(url.searchParams.get('include_granted_scopes'),'false')
   assert.equal(url.searchParams.get('access_type'),'offline')
   assert.equal(url.searchParams.get('response_type'),'code')
   assert.equal(url.searchParams.get('code_challenge_method'),'S256')
@@ -64,7 +65,7 @@ test('authorization fixes the Google endpoint, account, callback and minimal sco
 })
 
 test('configuration cannot redirect consent or expand the connected account and scopes',async()=>{
-  for(const bad of [{...config,redirect_uri:'https://attacker.example/callback'},{...config,mailbox:'someone@example.com'},{...config,scopes:[...config.scopes,'https://mail.google.com/']},{...config,scopes:[config.scopes[0],config.scopes[0]]},{...config,client_id:''}]){
+  for(const bad of [{...config,scopes:['openid','email','https://www.googleapis.com/auth/gmail.readonly']},{...config,redirect_uri:'https://attacker.example/callback'},{...config,mailbox:'someone@example.com'},{...config,scopes:[...config.scopes,'https://mail.google.com/']},{...config,scopes:[config.scopes[0],config.scopes[0]]},{...config,client_id:''}]){
     await assert.rejects(oauth.createInvoiceGoogleAuthorization(bad,owner,now))
   }
   await assert.rejects(oauth.createInvoiceGoogleAuthorization(config,{...owner,active:false},now))
