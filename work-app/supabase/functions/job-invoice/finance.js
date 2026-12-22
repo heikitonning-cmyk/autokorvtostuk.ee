@@ -159,7 +159,7 @@ function verifiedSaleBody(d,clientId,total){
  const line=body.items[0];
  if(body.items.length!==1||line.amount!==1||line.unit!=="kmpl"||line.vat_rate!==0||
     !Number.isSafeInteger(total)||total<=0||cents(line.unit_net_price)!==total)
-   fail("Arverea hind ei ühti allkirjastatud saatelehe summaga.");
+   fail("Arverea hind ei ühti saatelehe summaga.");
  body.number_prefix=b.number.slice(0,1);body.number_suffix=b.number.slice(1);
  return body;
 }
@@ -179,10 +179,13 @@ function priceMatches(inv,total){
  return cents(inv.gross_price)===total&&cents(inv.net_price)===total&&cents(l.unit_net_price)===total&&
    cents(l.total_net_price)===total&&cents(l.vat_amount)===0;
 }
+// Both flags come from the saved sheet in ek_dispatch, never from the browser.
+// An explicit unsigned sheet is still unsigned; the manager confirms its invoice.
+const hasInvoiceSource=f=>f?.signed===true||f?.without_signature===true;
 export function signed(f,d){
- if(!f?.signed||!f.sheet_id||!f.sheet||!f.customer||f.status!=="draft"||f.delivery||f.total<=0||f.amount_cents!==f.total)
-  fail("Kontrolli allkirja, lõpetatud töö summat ja arve olekut. Uuesti saatmine on blokeeritud.");
- if(!["email","einvoice"].includes(f.method))fail("Allkirjastatud saatelehel puudub saatmisviis. Arvelda käsitsi.");
+ if(!hasInvoiceSource(f)||!f.sheet_id||!f.sheet||!f.customer||f.status!=="draft"||f.delivery||f.total<=0||f.amount_cents!==f.total)
+  fail("Kontrolli saatelehte, lõpetatud töö summat ja arve olekut. Uuesti saatmine on blokeeritud.");
+ if(!["email","einvoice"].includes(f.method))fail("Saatelehel puudub saatmisviis. Arvelda käsitsi.");
  const email=f.method==="email";
  if(email&&!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(f.email||""))fail("Arve saaja e-post puudub.");
  if((!email||f.code)&&!/^\d{8}$/.test(f.code||""))fail("Kontrolli registrikoodi.");
@@ -190,13 +193,14 @@ export function signed(f,d){
   const b=d.body;
   if(d.state!=="draft"||d.job_id!==f.job_id||d.kind!=="sale"||b.party!==f.customer||b.party.length>200||b.code!==(f.code||"")||b.date!==iso()||
      analyze(d).total!==f.total||b.lines.length!==1||b.lines[0].label!=="Tõstukiteenus vastavalt saatelehele nr "+f.sheet||
-     cents(b.lines[0].qty,3)!==1000||b.lines[0].unit!=="kmpl")
-    fail("Kontrolli mustandis tänast kuupäeva, maksjat, registrikoodi, saatelehe rida ja allkirjastatud kogusummat.");
+     cents(b.lines[0].qty,3)!==1000||b.lines[0].unit!=="kmpl"||
+     (b.delivery?.without_signature===undefined?false:b.delivery.without_signature)!==(f.without_signature===true))
+    fail("Kontrolli mustandis tänast kuupäeva, maksjat, registrikoodi, saatelehe rida ja kogusummat.");
  }
  return {send_email:email,send_einvoice:!email,...(email?{email_addresses:f.email}:{})};
 }
 
-// Limited to the authenticated owner-manager's signed job workflow.
+// Limited to the authenticated owner-manager's confirmed job invoice workflow.
 // Generic finance editor permissions remain unchanged.
 const managerSend=(actor,cfg,env)=>actor==="7a526b14-5852-422c-8dcf-14afbc726fb1"&&cfg.ok&&env("EK_JOB_SEND_DISABLED")!=="true";
 const norm=s=>String(s||"").trim().toLowerCase().replace(/\s+/g," ");
@@ -215,7 +219,7 @@ async function pages(cfg,path,transport){
 // A historical, inconclusive delivery can only be inspected here. Never claim,
 // clear a lock, generate an approval token or write to the external ledger.
 async function reviewJob(f,d,cfg,transport){
- if(!f?.signed||f.delivery!=="unknown"||!d||d.kind!=="sale"||d.job_id!==f.job_id||
+ if(!hasInvoiceSource(f)||f.delivery!=="unknown"||!d||d.kind!=="sale"||d.job_id!==f.job_id||
     d.body?.delivery?.sheet_id!==f.sheet_id||!f.sheet||!f.customer||!d.body.number||
     !okDate(f.workday)||!Number.isSafeInteger(f.total)||f.total<=0)
    fail("Selle arve varasemat katset ei saanud üheselt tuvastada.");
@@ -306,7 +310,7 @@ async function existingProject(input,{f,d,actor,call,dispatch,cfg,transport}){
    if(input.confirm!==undefined)fail("Ava uus eelvaade.");
    const holder=await invoke("prepare",fields);
    if(!uid.test(holder?.challenge))fail("Eelvaate kinnitust ei saadud.");
-   return {approval:{id:d.id,rev:d.rev,version:f.version,sheet_id:f.sheet_id,token:holder.challenge,intent,
+   return {approval:{id:d.id,rev:d.rev,version:f.version,sheet_id:f.sheet_id,token:holder.challenge,intent,withoutSignature:f.without_signature===true,
      number:b.number,party:b.party,code:b.code,total:f.total,vat:a.tax,date:b.date,due:b.due,description:b.lines[0].label,
      destination:channel.send_email?dest.email:"E-arve · "+b.code}};
  }
@@ -423,7 +427,7 @@ export async function finance(input,{env,rpc,actor,transport=connect}) {
    if(f.due)auto.body.due=f.due;
    Object.assign(auto.body.lines[0],{product:"1106764",vat:"0"});
    auto.body=clean("sale",auto.body);
-   auto.body.delivery={method:f.method,code:f.code,email:f.email,sheet_id:f.sheet_id};
+   auto.body.delivery={method:f.method,code:f.code,email:f.email,sheet_id:f.sheet_id,...(f.without_signature===true?{without_signature:true}:{})};
    signed(f,auto);
    const issues=analyze(auto).issues;if(issues.length)fail(issues[0]);
    d=await db("save",auto);
@@ -432,7 +436,7 @@ export async function finance(input,{env,rpc,actor,transport=connect}) {
  if(b.client!==resolved.client||b.number!==resolved.number)fail("E-arveldaja andmed muutusid. Ava uus eelvaade.");
  if(op==="fin_preview"){
    const holder=await db("prepare",{id:d.id,rev:d.rev});
-   return {approval:{newClient:!b.client,code:f.code,id:d.id,rev:d.rev,token:holder.challenge,version:f.version,sheet_id:f.sheet_id,number:b.number,party:b.party,
+   return {approval:{newClient:!b.client,code:f.code,id:d.id,rev:d.rev,token:holder.challenge,version:f.version,sheet_id:f.sheet_id,number:b.number,party:b.party,withoutSignature:f.without_signature===true,
      date:b.date,due:b.due,total:a.total,vat:a.tax,destination:channel.send_email?f.email:"E-arve · "+f.code,description:b.lines[0].label,notes:b.note}};
  }
  if(b.client){
@@ -495,4 +499,5 @@ async function persistDelivery({dispatch,d,claimed,remote_id,result,failure_stag
  }
  return {receipt:{state:result,sent_at:null,method:f.method,invoice_number:b.number,failure_stage,failure_message}};
 }
+
 

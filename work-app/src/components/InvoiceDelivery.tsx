@@ -8,11 +8,12 @@ import { canPrepareInvoiceAssistant, shouldPollInvoiceAssistant } from '@/lib/in
 import { InvoiceAssistantStatus } from './InvoiceAssistantStatus'
 import { InvoiceDeliveryStatus } from './InvoiceDeliveryStatus'
 
-type Approval={id:string;rev:number;token:string;sheet_id:string;version:number;number:string;date:string;due:string;party:string;total:number;description:string;newClient?:boolean;code?:string;notes?:string;vat:number;destination:string}
+type Approval={id:string;rev:number;token:string;sheet_id:string;version:number;number:string;date:string;due:string;party:string;total:number;description:string;newClient?:boolean;code?:string;notes?:string;vat:number;destination:string;withoutSignature?:boolean}
 const amount=(v:number)=>(v/100).toLocaleString('et-EE',{style:'currency',currency:'EUR'})
 
 export function InvoiceDelivery({jobId,manager,input,initialCode,initialReceipt}:{initialCode?:string|null;initialReceipt?:InvoiceDeliveryReceipt|null;jobId:string;manager:boolean;input:SheetInput;total:number}) {
  const router=useRouter()
+ const unsignedNotice='Saateleht on ilma tellija allkirjata. Arve saatmise kinnitab juhataja.'
  const [receipt,setReceipt]=useState<InvoiceDeliveryReceipt|null>(initialReceipt??null)
  const [task,setTask]=useState<InvoiceAssistantTask|null>(null)
  const [preview,setPreview]=useState<Approval|null>(null)
@@ -157,9 +158,11 @@ export function InvoiceDelivery({jobId,manager,input,initialCode,initialReceipt}
  </div>
  return <div className="stack" style={{overflowWrap:'anywhere'}}>
    {task&&<InvoiceAssistantStatus task={task}/>}
+   {input.withoutSignature===true&&<p className="alert">{unsignedNotice}</p>}
    {preview&&<dialog ref={dialog} aria-label="Arve eelvaade" onCancel={event=>{if(busy)event.preventDefault();else setPreview(null)}} style={{width:'min(92vw,29rem)',maxHeight:'85dvh',border:0,borderRadius:18,padding:20,margin:'auto',color:'inherit'}}>
     <div className="stack">
      <h2>Arve {preview.number} · {amount(preview.total)}</h2>
+     {preview.withoutSignature===true&&<p className="alert">{unsignedNotice}</p>}
      <small>Eelvaade kehtib 3 minutit.</small>
      <div><strong>{preview.party}</strong> {preview.code}<br/>{preview.destination}</div>
      <div>{preview.description}<br/>Arve kuupäev {preview.date.split('-').reverse().join('.')}<br/>Tähtaeg {preview.due.split('-').reverse().join('.')} · KM {amount(preview.vat)}</div>
@@ -179,6 +182,8 @@ export function InvoiceDelivery({jobId,manager,input,initialCode,initialReceipt}
    </div>
    {method==='email'&&<label>Arve saaja e-post<input ref={emailField} type="email" autoCapitalize="none" disabled={busy} value={email} onChange={event=>{setEmail(event.target.value);setMessage('')}}/></label>}
    {message&&<p className="alert danger" role="alert">{message}</p>}
-   <button className="button primary wide" type="button" disabled={busy} onClick={()=>perform(false)}>{busy?(preview?'Saadan…':'Kontrollin…'):'Ava arve eelvaade'}</button>
+   <small className="muted">Enne saatmist avaneb arve eelvaade.</small>
+   <button className="button primary wide" type="button" disabled={busy} onClick={()=>perform(false)}>{busy?(preview?'Saadan…':'Kontrollin…'):'Saada arve'}</button>
  </div>
 }
+

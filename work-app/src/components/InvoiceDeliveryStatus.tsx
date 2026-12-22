@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { invoiceDate, invoiceDeliveryStatus, type InvoiceDeliveryReceipt } from '@/lib/invoices'
 
-type Approval={intent:'repair'|'deliver';number:string;total:number;vat:number;date:string;due:string;description:string;party:string;code:string;destination:string;token:string}
+type Approval={intent:'repair'|'deliver';number:string;total:number;vat:number;date:string;due:string;description:string;party:string;code:string;destination:string;token:string;withoutSignature?:boolean}
 const amount=(n:number)=>(n/100).toLocaleString('et-EE',{style:'currency',currency:'EUR'})
 
 async function request(jobId:string,body:object){
@@ -68,6 +68,7 @@ export function InvoiceDeliveryStatus({receipt,jobId}:{receipt:InvoiceDeliveryRe
     {preview&&<dialog ref={dialog} aria-label="Olemasoleva arve eelvaade" onCancel={event=>{if(busy)event.preventDefault();else setPreview(null)}} style={{width:'min(92vw,30rem)',maxHeight:'85dvh',border:0,borderRadius:18,padding:20,margin:'auto',color:'#101c2c',fontWeight:400}}>
       <div className="stack">
         <h2>Arve {preview.number} · {amount(preview.total)}</h2>
+        {preview.withoutSignature===true&&<p className="alert">Saateleht on ilma tellija allkirjata. Arve saatmise kinnitab juhataja.</p>}
         <div><strong>{preview.party}</strong> · {preview.code}<br/>{preview.destination}</div>
         <div>{preview.description}<br/>Arve kuupäev {invoiceDate(preview.date)}<br/>Tähtaeg {invoiceDate(preview.due)} · KM {amount(preview.vat)}</div>
         <div>{repair?'E-arveldaja mustandi ühikuhind on 0 €. Parandame selle summaks '+amount(preview.total)+'. Arve jääb saatmata.':'Kinnitamisel saadab e-arveldaja selle arve näidatud saajale.'}</div>
@@ -80,3 +81,4 @@ export function InvoiceDeliveryStatus({receipt,jobId}:{receipt:InvoiceDeliveryRe
     </dialog>}
   </div>
 }
+
