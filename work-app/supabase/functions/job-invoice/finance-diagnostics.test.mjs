@@ -370,8 +370,8 @@ for(const field of ['gross_price','net_price','unit_net_price','total_net_price'
   });
 }
 
-async function lockedProject(){
-  const {ctx}=scenario();
+async function lockedProject(unsigned=false){
+  const {ctx}=scenario({unsigned});
   const {fact,doc}=await ctx.rpc('ek_dispatch',{p_op:'view',p:{job_id:jobId}});
   Object.assign(fact,{delivery:'unknown',method:'email',failure_stage:'invoice_verify'});
   doc.state='unknown';
@@ -429,6 +429,19 @@ test('existing project is corrected, separately approved and delivered by ID wit
   assert.equal(writes[2].body.email_addresses,'recipient@example.test');
   assert.match((await finance({op:'fin_check_delivery',job_id:jobId},auth)).review,/Saatmiskirjeid 1/);
   await assert.rejects(exec('deliver',second));assert.equal(writes.length,3);
+});
+test('an unsigned existing project retains its warning and separate repair and delivery approvals',async()=>{
+  const {exec,writes}=await lockedProject(true);
+  const first=(await exec('preview')).approval;
+  assert.equal(first.withoutSignature,true);
+  assert.equal(first.intent,'repair');
+  assert.equal((await exec('repair',first)).receipt.state,'ready');
+  const second=(await exec('preview')).approval;
+  assert.equal(second.withoutSignature,true);
+  assert.equal(second.intent,'deliver');
+  assert.equal((await exec('deliver',second)).receipt.state,'sent');
+  assert.ok(writes.every(call=>call.method==='PATCH'));
+  assert.equal(writes.length,3);
 });
 for(const field of ['deliveries','number','net_price','status','items','term_days','notes','client_name']){
   test('never patch a changed RIK project: '+field,async()=>{

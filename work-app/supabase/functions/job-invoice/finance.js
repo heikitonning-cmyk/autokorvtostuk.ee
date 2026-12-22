@@ -304,7 +304,7 @@ async function existingProject(input,{f,d,actor,call,dispatch,cfg,transport}){
  if(!identityMatches(inv,body,remote_id)||inv.notes!==b.note)
    fail(summary+" Kontrolli saatelehte, rida, kogust, maksetähtaega ja käibemaksu.");
  const intent=priceMatches(inv,f.total)?"deliver":priceMatches(inv,0)&&ref.state==="unknown"?"repair":null;
- if(!intent)fail(summary+" Hind erineb allkirjastatud summast ja vajab käsitsi kontrolli.");
+ if(!intent)fail(summary+" Hind erineb saatelehe summast ja vajab käsitsi kontrolli.");
  const fields={intent,id:d.id,rev:d.rev,version:f.version,sheet_id:f.sheet_id,total:f.total,remote_id};
  if(op==="fin_existing_preview"){
    if(input.confirm!==undefined)fail("Ava uus eelvaade.");
