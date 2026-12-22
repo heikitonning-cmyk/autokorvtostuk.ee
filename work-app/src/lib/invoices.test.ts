@@ -10,7 +10,7 @@ test('seven calendar days across month, year and daylight savings boundaries',()
 test('due today is unpaid, yesterday is overdue, paid invoices never overdue',()=>{
  assert.equal(invoiceBadge({...sample,status:'unpaid',due_on:'2026-11-19'},'2026-11-19').tone,'unpaid')
  assert.equal(invoiceBadge({...sample,status:'unpaid',due_on:'2026-11-18'},'2026-11-19').tone,'overdue')
- assert.equal(invoiceBadge({...sample,status:'paid',due_on:'2026-11-18'},'2026-11-19').label,'Äpis makstud · ootab kinnitust')
+ assert.deepEqual(invoiceBadge({...sample,status:'paid',due_on:'2026-11-18'},'2026-11-19'),{label:'Makstud',tone:'paid'})
  assert.equal(dueLabel('2026-11-19','2026-11-19'),'Tähtaeg täna')
  assert.equal(dueLabel('2026-11-17','2026-11-19'),'Tähtaeg ületatud 2 päeva')
 })
@@ -39,14 +39,17 @@ test('payer name is displayed and searchable independently of job address and cu
  assert.equal(invoiceCustomer({...i,payer_name:'  '}),'Test tellija')
  assert.equal(sample.job?.address,'Vaadi tee 9')
 })
-test('RIK confirmations require an exact current match and take priority over a local mark',()=>{
+test('manual paid entries are final; other RIK confirmations require an exact current match',()=>{
  const rik={number:'M1',amount:9000,local_party:null,local_number:null,issued:'2026-12-01',payment:'PAID',synced:'2026-12-02'}
  const i={...sample,issued_on:rik.issued,status:'unpaid' as const,rik}
  assert.equal(settlement(i),'paid')
  assert.equal(invoiceTotals([i],'2026-12-02').unpaid,0)
  assert.equal(settlement({...i,amount_cents:9001}),'unpaid')
- assert.equal(settlement({...i,status:'paid',payer_name:'other'}),'pending')
- assert.equal(settlement({...i,status:'paid',rik:{...rik,payment:'PARTIALLY_PAID'}}),'partial')
- assert.equal(settlement({...i,status:'paid',rik:{...rik,payment:'NOT_PAID'}}),'pending')
+ assert.equal(settlement({...i,status:'paid',payer_name:'other'}),'paid')
+ assert.equal(settlement({...i,status:'paid',rik:{...rik,payment:'PARTIALLY_PAID'}}),'paid')
+ assert.equal(settlement({...i,rik:{...rik,payment:'PARTIALLY_PAID'}}),'partial')
+ assert.equal(settlement({...i,status:'paid',rik:{...rik,payment:'NOT_PAID'}}),'paid')
+ assert.equal(settlement({...i,status:'paid',rik:null}),'paid')
+ assert.deepEqual(invoiceBadge(i,'2026-12-02'),{label:'Makstud',tone:'paid'})
  assert.equal(settlement({...i,rik:null}),'unpaid')
 })

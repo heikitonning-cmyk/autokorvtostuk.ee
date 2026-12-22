@@ -66,17 +66,18 @@ export function rikMatch(i:ViewInvoice) {
   const r=i.rik
   return r&&i.status!=='draft'&&r.amount===i.amount_cents&&r.issued===i.issued_on&&r.local_number===i.invoice_number&&r.local_party===(i.payer_name??null)?r:null
 }
-export function settlement(i:ViewInvoice):InvoiceState|'pending'|'partial' {
+export function settlement(i:ViewInvoice):InvoiceState|'partial' {
+  // The manager's saved payment entry is the payment confirmation.
+  if(i.status==='paid')return 'paid'
   const r=rikMatch(i)
   if(r?.payment==='PAID')return 'paid'
   if(r?.payment==='PARTIALLY_PAID')return 'partial'
-  return i.status==='paid'?'pending':i.status
+  return i.status
 }
 export function invoiceBadge(invoice:ViewInvoice,today:string) {
   const state=settlement(invoice)
-  if(state==='paid') return {label:'Makstud · e-arveldaja',tone:'paid'}
+  if(state==='paid') return {label:'Makstud',tone:'paid'}
   if(state==='partial') return {label:'Osaliselt tasutud · e-arveldaja',tone:'unpaid'}
-  if(state==='pending') return {label:'Äpis makstud · ootab kinnitust',tone:'unpaid'}
   if(invoice.status==='draft') return {label:'Arve tegemata',tone:'draft'}
   return invoice.due_on&&invoice.due_on<today?{label:'Maksetähtaeg ületatud',tone:'overdue'}:{label:'Tasumata',tone:'unpaid'}
 }
