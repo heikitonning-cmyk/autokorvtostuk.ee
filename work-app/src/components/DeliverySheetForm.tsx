@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { sheetDefaults, type SheetJob, type SheetInput, type SheetDayInput, type SavedSheet, type DeliverySnapshot, type Signature } from '@/lib/delivery-sheet'
 import { InvoiceDelivery } from './InvoiceDelivery'
@@ -35,6 +35,17 @@ export function DeliverySheetForm({job,jobs=[job],initial,manager=false}:{manage
   const savedUnsigned=saved?.snapshot.input.withoutSignature===true
   const [signature,setSignature]=useState<Signature>([]),[confirmed,setConfirmed]=useState(false)
   const [error,setError]=useState(''),[busy,setBusy]=useState(false)
+  const timeEditor=useRef<HTMLDivElement>(null)
+  const [focusTime,setFocusTime]=useState(false)
+  useEffect(()=>{
+    if(!focusTime||!open||preview||saved) return
+    const field=timeEditor.current?.querySelector<HTMLInputElement>('input[type="time"]')
+    if(field){field.focus({preventScroll:true});field.scrollIntoView({block:'center',behavior:'smooth'})}
+    setFocusTime(false)
+  },[focusTime,open,preview,saved])
+  function editWorkTime() {
+    setOpen(true);setPreview(null);setSignature([]);setConfirmed(false);setError('');setFocusTime(true)
+  }
   const change=<K extends keyof SheetInput>(key:K,value:SheetInput[K])=>{setInput(s=>({...s,...(key==='customer'?{registryCode:'',email:'',billingAddress:''}:{}),[key]:value}));setPreview(null);setSignature([]);setConfirmed(false);setError('')}
   const changeDay=(id:string,patch:Partial<SheetDayInput>)=>{setDays(list=>list.map(d=>d.jobId===id?{...d,...patch}:d));setPreview(null);setSignature([]);setConfirmed(false);setError('')}
   async function submit(action:'preview'|'sign') {
@@ -49,7 +60,10 @@ export function DeliverySheetForm({job,jobs=[job],initial,manager=false}:{manage
   return <section className="detail-card stack" aria-label="Saateleht">
     <div className="day-team-heading"><h2>{saved?`Saateleht nr ${saved.sheet_number}`:'Saateleht ja tellija allkiri'}</h2>{saved&&<strong>{money(saved.snapshot.total)}</strong>}</div>
     <p>{saved?(savedUnsigned?'Salvestatud ilma tellija allkirjata':`Allkirjastatud · ${saved.snapshot.input.signer}`):'Sisesta tegelik tööaeg ja sõit. Tellija kinnitab telefoni ekraanil sõrmega.'}</p>
-    <button type="button" className="button secondary wide" aria-expanded={open} onClick={()=>setOpen(!open)}>{open?'Peida saateleht':saved?'Vaata saatelehte':'Täida saateleht'}</button>
+    <div className={styles.actions}>
+      <button type="button" className="button secondary wide" disabled={busy} aria-expanded={open} onClick={()=>setOpen(!open)}>{open?'Peida saateleht':saved?'Vaata saatelehte':'Täida saateleht'}</button>
+      {!saved&&<button type="button" className="button secondary wide" disabled={busy} onClick={editWorkTime}>Muuda tööaega</button>}
+    </div>
     {!manager&&saved&&!savedUnsigned&&<InvoiceDelivery jobId={saved.job_id} manager={manager} input={saved.snapshot.input} total={saved.snapshot.total}/>}
     {open&&(saved?<><SheetReview sheet={saved.snapshot} number={saved.sheet_number}/><DeliveryInvoiceLine number={saved.sheet_number} total={saved.snapshot.total}/>{!savedUnsigned&&<><strong>Tellija allkiri: {saved.snapshot.input.signer}</strong><svg className={styles.signature} viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="Tellija salvestatud allkiri"><SignatureImage value={saved.signature}/></svg></>}<small>{savedUnsigned?'Salvestatud ilma tellija allkirjata':'Allkirjastatud'} {new Date(saved.signed_at).toLocaleString('et-EE',{timeZone:'Europe/Tallinn'})}. Salvestatud lehe andmed on lukustatud.</small></>:preview?<>
       <SheetReview sheet={preview}/>
@@ -62,14 +76,9 @@ export function DeliverySheetForm({job,jobs=[job],initial,manager=false}:{manage
       <button type="button" className="button primary wide" disabled={busy||!confirmed||(!unsigned&&!signature.length)} onClick={()=>submit('sign')}>{busy?'Salvestan…':unsigned?'Salvesta ilma tellija allkirjata':'Kinnita ja salvesta allkirjastatud saateleht'}</button>
     </>:<form className="stack" onSubmit={e=>{e.preventDefault();submit('preview')}}>
       <fieldset disabled={busy} className={styles.fields}>
-        <small>Tellimuse andmed täidetakse ette. Kontrolli neid ja lisa puuduv e-post või registrikood.</small>
-        <label>Tellija / maksja<input required maxLength={300} value={input.customer} onChange={e=>change('customer',e.target.value)}/></label>
-        <label>Maksja registrikood{input.deliveryMethod!=='einvoice'?' (ettevõttel)':''}<input inputMode="numeric" pattern="[0-9]{8}" placeholder="8 numbrit" required={input.deliveryMethod==='einvoice'} maxLength={8} value={input.registryCode??''} onChange={e=>change('registryCode',e.target.value)}/></label>
-        <label>Kuhu saata arve?<select value={input.deliveryMethod??'email'} onChange={e=>change('deliveryMethod',e.target.value as SheetInput['deliveryMethod'])}>
-          <option value="email">E-postile (PDF)</option><option value="einvoice">E-arve</option><option value="later">Otsustan hiljem</option>
-        </select></label>
-        {input.deliveryMethod==='einvoice'?<small>Enne saatmist kontrollime e-arve võimalust maksja registrikoodi järgi.</small>:<label>{input.deliveryMethod==='email'?'Arve saaja e-post':'Kontaktmeil (valikuline)'}<input type="email" autoCapitalize="none" maxLength={254} value={input.email} onChange={e=>change('email',e.target.value)}/>{input.deliveryMethod==='email'&&!input.email.trim()&&<small>Juhataja saab e-posti lisada enne arve saatmist.</small>}</label>}
-        <details><summary>Tellija kontaktandmed</summary><div className="stack top-gap"><label>Tellija aadress<input maxLength={300} value={input.billingAddress} onChange={e=>change('billingAddress',e.target.value)}/></label><label>Telefon / kontaktisik<input maxLength={300} value={input.contact} onChange={e=>change('contact',e.target.value)}/></label></div></details>
+        <div className="stack" ref={timeEditor}>
+          <h3>Tegelik tööaeg</h3>
+          <small>Muuda algus- ja lõpuaega tegeliku töö järgi. Eelvaates näed nende põhjal arvutatud summat.</small>
         {multiple?<div className="stack">{days.map((day,index)=><div className="form-card stack" key={day.jobId}>
           <h3>{index+1}. päev · {day.date.split('-').reverse().join('.')}</h3>
           {jobs.find(j=>j.id===day.jobId)?.customer_pricing?.non_billable?<p>Tühisõit · 0 € · tellija tööaega ei arvestata.</p>:<><div className={styles.times}><label>Tegelik algus<input required type="time" value={day.start} onChange={e=>changeDay(day.jobId,{start:e.target.value})}/></label><label>Tegelik lõpp<input required type="time" value={day.end} onChange={e=>changeDay(day.jobId,{end:e.target.value})}/></label></div>
@@ -85,6 +94,15 @@ export function DeliverySheetForm({job,jobs=[job],initial,manager=false}:{manage
         {input.transport==='km'&&<label>Edasi-tagasi kilomeetrid<input required type="number" min="0.01" max="10000" step="0.01" inputMode="decimal" value={input.km||''} onChange={e=>change('km',Number(e.target.value))}/></label>}
         <label className={styles.check}><input type="checkbox" checked={input.operatorWork} onChange={e=>change('operatorWork',e.target.checked)}/>Operaator teostab tööd</label>
         </>}
+        </div>
+        <small>Tellimuse andmed täidetakse ette. Kontrolli neid ja lisa puuduv e-post või registrikood.</small>
+        <label>Tellija / maksja<input required maxLength={300} value={input.customer} onChange={e=>change('customer',e.target.value)}/></label>
+        <label>Maksja registrikood{input.deliveryMethod!=='einvoice'?' (ettevõttel)':''}<input inputMode="numeric" pattern="[0-9]{8}" placeholder="8 numbrit" required={input.deliveryMethod==='einvoice'} maxLength={8} value={input.registryCode??''} onChange={e=>change('registryCode',e.target.value)}/></label>
+        <label>Kuhu saata arve?<select value={input.deliveryMethod??'email'} onChange={e=>change('deliveryMethod',e.target.value as SheetInput['deliveryMethod'])}>
+          <option value="email">E-postile (PDF)</option><option value="einvoice">E-arve</option><option value="later">Otsustan hiljem</option>
+        </select></label>
+        {input.deliveryMethod==='einvoice'?<small>Enne saatmist kontrollime e-arve võimalust maksja registrikoodi järgi.</small>:<label>{input.deliveryMethod==='email'?'Arve saaja e-post':'Kontaktmeil (valikuline)'}<input type="email" autoCapitalize="none" maxLength={254} value={input.email} onChange={e=>change('email',e.target.value)}/>{input.deliveryMethod==='email'&&!input.email.trim()&&<small>Juhataja saab e-posti lisada enne arve saatmist.</small>}</label>}
+        <details><summary>Tellija kontaktandmed</summary><div className="stack top-gap"><label>Tellija aadress<input maxLength={300} value={input.billingAddress} onChange={e=>change('billingAddress',e.target.value)}/></label><label>Telefon / kontaktisik<input maxLength={300} value={input.contact} onChange={e=>change('contact',e.target.value)}/></label></div></details>
         <label className={styles.check}><input type="checkbox" checked={unsigned} onChange={e=>change('withoutSignature',e.target.checked)}/>Salvesta ilma tellija allkirjata</label>
         {!unsigned&&<label>Tellija allkirjastaja nimi<input required maxLength={300} autoComplete="name" value={input.signer} onChange={e=>change('signer',e.target.value)}/></label>}
       </fieldset>
