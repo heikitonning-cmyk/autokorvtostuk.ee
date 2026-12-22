@@ -11,9 +11,10 @@ export function InvoicePanel({invoice,sheet,payer,job}:{invoice:TrackedInvoice;s
   const today=tallinnDate()
   const draft=invoice.status==='draft'
   const input=sheet?.snapshot.input
-  // Fill missing send fields against the signed payer without changing the saved sheet.
+  // Fill missing send fields against the saved payer without changing the saved sheet.
   const recipient=sheet?invoiceRecipientForSheet(job,sheet,invoice):null
-  const sendable=draft&&!invoice.rik&&!invoice.receipt&&input&&!input.withoutSignature
+  const sendable=draft&&!invoice.rik&&!invoice.receipt&&input
+  const missingSheet=draft&&!invoice.rik&&!invoice.receipt&&!input
   const total=draft&&sheet?sheet.snapshot.total:invoice.amount_cents
   return <section id="job-invoice" className="detail-card stack" style={{overflowWrap:'anywhere',scrollMarginTop:'6rem'}}>
     <div className="day-team-heading">
@@ -26,9 +27,14 @@ export function InvoicePanel({invoice,sheet,payer,job}:{invoice:TrackedInvoice;s
     </div>
     {invoice.receipt&&invoice.receipt.state!=='sent'&&invoice.receipt.state!=='sending'?<InvoiceDeliveryStatus key={invoice.job_id+invoice.receipt.state} receipt={invoice.receipt} jobId={draft?invoice.job_id:undefined}/>
       :(sendable||invoice.receipt?.state==='sending')&&sheet&&input?<InvoiceDelivery key={`${invoice.job_id}:${invoice.version}`} jobId={invoice.job_id} manager input={{...input,email:recipient?.email||'',registryCode:input.registryCode}} initialCode={recipient?.registryCode} initialReceipt={invoice.receipt} total={sheet.snapshot.total}/>
-      :<InvoiceBadge invoice={invoice} today={today}/>}
+      :missingSheet?<div className="stack">
+        <InvoiceBadge invoice={invoice} today={today}/>
+        <p className="muted" id={`invoice-send-reason-${invoice.job_id}`}>Arve saatmiseks koosta esmalt saateleht.</p>
+        <button type="button" className="button primary wide" disabled aria-describedby={`invoice-send-reason-${invoice.job_id}`}>Saada arve</button>
+      </div>:<InvoiceBadge invoice={invoice} today={today}/>}
     {invoice.receipt?.state==='sent'&&<DeliveryHistoryCheck jobId={invoice.job_id}/>}
     <InvoiceForm key={invoice.version} invoice={invoice} today={today} defaultPayer={input?.customer||payer||''}/>
   </section>
 }
+
 
