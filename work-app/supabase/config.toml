@@ -1,0 +1,7 @@
+[functions.job-invoice]
+verify_jwt = true
+
+[functions.invoice-assistant]
+verify_jwt = false
+entrypoint = "./functions/job-invoice/worker-index.js"
+entrypoint = "./functions/job-invoice/index.js"
