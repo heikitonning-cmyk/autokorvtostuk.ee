@@ -75,7 +75,7 @@ test('manager-confirmed unsigned invoices retain source, approval and receipt sa
     (await db.query<{ result: any }>(`select public.${name}($1,$2::jsonb) as result`, [op, JSON.stringify(p)])).rows[0].result
   const fact = async (a: Attempt) => (await rpc('ek_dispatch', 'facts', { job_id: a.job }))[a.job]
   const claim = (a: Attempt, patch: Record<string, unknown> = {}) => rpc('ek_dispatch', 'claim', { ...a.params, ...patch })
-  const receipts = async (a: Attempt) => (await db.query('select * from public.job_invoice_delivery where job_id=$1', [a.job])).rows
+  const receipts = async (a: Attempt) => (await db.query<{ confirmed_by: string; state: string }>('select * from public.job_invoice_delivery where job_id=$1', [a.job])).rows
   const source = async (a: Attempt) => (await db.query('select snapshot,signature from public.job_delivery_sheets where id=$1', [a.sheet])).rows[0]
 
   await t.test('explicit unsigned provenance is separate from signed and survives a valid claim', async () => {
