@@ -107,7 +107,13 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
       if(newJobId&&!submittedJobs.length)throw new Error('Sisesta vähemalt ühe objekti aadress.')
       for(const j of submittedJobs) customerPrice(j.customer_pricing,j.planned_time,j.planned_end_time)
       const payload={returnJobId:focusJobId,waiting,waitingOrigin:!!waitingJob,waitingReason,requestId:draftRequest,...(continuation?{continuation:{sourceId:continuation.job.id,newJobId,sourceUpdatedAt:continuation.job.updated_at}}:{}),expected,day:timePayload(dayTime),jobs:submittedJobs,workers:workers.map(w=>({id:w.id,override:w.override,...timePayload(w.override?w:shared),...(w.is_new?{is_new:true,name:w.name,hourly_rate_cents:rate(w)}:{})}))}
-      const form=new FormData();form.set('date',data.date);form.set('targetDate',waiting?'':date);form.set('payload',JSON.stringify(payload));startTransition(()=>action(form))
+      const form=new FormData();form.set('date',data.date);form.set('targetDate',waiting?'':date);form.set('payload',JSON.stringify(payload))
+      const submitter=(e.nativeEvent as SubmitEvent).submitter
+      if(submitter instanceof HTMLButtonElement&&submitter.value==='send'){
+        const ids=submittedJobs.filter(j=>newJobId?!savedIds.has(j.id):focusJobId?j.id===focusJobId||!savedIds.has(j.id):true).map(j=>j.id)
+        form.set('notifyJobIds',JSON.stringify(ids))
+      }
+      startTransition(()=>action(form))
     } catch(err){setLocalError((err as Error).message)}
   }} className="stack-lg">
     <fieldset disabled={pending} className="payroll-fields stack-lg">
@@ -178,8 +184,9 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
             <details><summary>Takistus ja muud toimingud</summary><div className="stack top-gap">
               <label className="check-row"><input type="checkbox" checked={j.customer_pricing.non_billable===true} onChange={e=>updateJob(j.id,{customer_pricing:{...j.customer_pricing,non_billable:e.target.checked}})}/>Tööd teha ei saanud / takistus</label>
               {j.customer_pricing.non_billable&&<p>Tellijale 0 €. Sisesta juhi tegelik tööaeg ja kirjuta takistus tööülesande väljale.</p>}
-              {savedIds.has(j.id)?<><Link className="button secondary" href={`/manager/jobs/${j.id}/manage${waiting?'#delete-job':''}`}>{waiting?'Kustuta töö':'Tõsta teisele päevale / kustuta'}</Link>{!waiting&&<Link className="button secondary" href={`/manager/jobs/new?continue=${j.id}`}>+ Lisa järgmine päev</Link>}<small>Enne teisele lehele minekut salvesta muudatused.</small></>:<button type="button" className="text-button" onClick={()=>setJobs(list=>list.filter(x=>x.id!==j.id))}>Eemalda objekt</button>}
+              {savedIds.has(j.id)?<>{!waiting&&<><Link className="button secondary" href={`/manager/jobs/${j.id}/manage`}>Tõsta teisele päevale</Link><Link className="button secondary" href={`/manager/jobs/new?continue=${j.id}`}>+ Lisa järgmine päev</Link><small>Enne teisele lehele minekut salvesta muudatused.</small></>}</>:<button type="button" className="text-button" onClick={()=>setJobs(list=>list.filter(x=>x.id!==j.id))}>Eemalda objekt</button>}
             </div></details>
+            {savedIds.has(j.id)&&j.id!==focusJobId&&<Link className="button danger-outline wide" href={`/manager/jobs/${j.id}/manage#delete-job`}>Kustuta töö</Link>}
           </div>
         </details>
       })}
@@ -200,7 +207,9 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
         {data.entries.length>0&&<small className="muted"> Salvestamisel uuenevad selle päeva tunnid.</small>}
         {running.length>0&&<p className="alert danger">Lõpeta esmalt käimasolevad tööajad palgaarvestuses.</p>}
         {(state.error||localError||pricingError||error)&&<p className="alert danger" role="alert">{state.error||localError||pricingError||error}</p>}
-        <div className="form-grid two"><Link href="/manager" className="button secondary">Tagasi</Link><button className="button primary" disabled={pending||!!error||!!pricingError||!!running.length}>{pending?'Salvestan…':waiting?'Salvesta ootele':'Salvesta'}</button></div>
+        <div className="form-grid two"><button type="submit" name="saveMode" value="save" className="button secondary" disabled={pending||!!error||!!pricingError||!!running.length}>{pending?'Salvestan…':waiting?'Salvesta ootele':'Salvesta'}</button><button type="submit" name="saveMode" value="send" className="button primary" disabled={pending||!!error||!!pricingError||!!running.length||!submittedJobs.length}>{pending?'Palun oota…':'Salvesta ja saada'}</button></div>
+        <small className="muted">Saada valitud töö(de) määratud juhile e-kirjaga tööinfo. Tavaline salvestamine kirja ei saada.</small>
+        <Link href="/manager" className="button secondary wide">Tagasi</Link>
       </section>
     </fieldset>
   </form>
