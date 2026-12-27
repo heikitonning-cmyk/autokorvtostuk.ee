@@ -27,7 +27,7 @@ export function rawMessage(job) {
     ...(text(job.phone,50)?["Tellija telefon: "+text(job.phone,50)]:[]),"","Ava töö äpis: https://app.autokorvtostuk.ee/operator/jobs/"+job.job_id,
     "Kui aeg või töö muutub, vaata viimast infot äpist."].join("\r\n");
   const subject="=?UTF-8?B?"+encode("Tõstuk24 – tööteavitus")+"?=";
-  return base64url(["From: Tostuk24 <"+sender+">","To: "+job.email,"Subject: "+subject,
+  return base64url(["From: =?UTF-8?B?"+encode("Autokorvtõstuk")+"?= <"+sender+">","To: "+job.email,"Subject: "+subject,
     "Message-ID: <tostuk24.job."+job.id+"@app.autokorvtostuk.ee>","Date: "+new Date().toUTCString(),
     "MIME-Version: 1.0","Content-Type: text/plain; charset=UTF-8","Content-Transfer-Encoding: base64",
     "Auto-Submitted: auto-generated","",encode(body).match(/.{1,76}/g).join("\r\n")].join("\r\n"));
