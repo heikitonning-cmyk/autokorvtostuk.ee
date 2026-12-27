@@ -8,6 +8,9 @@ test("work email contains the saved job data, only the one assigned driver, no p
  const raw=decode(rawMessage(claim)),body=Buffer.from(raw.split("\r\n\r\n")[1],"base64").toString("utf8");
  const from=raw.match(/^From: =\?UTF-8\?B\?([^?]+)\?= <info@tostuk24\.ee>\r$/m);
  assert.ok(from,'Sender display name must be MIME-encoded');assert.equal(Buffer.from(from[1],"base64").toString("utf8"),"Autokorvtõstuk");
+ const subject=raw.match(/^Subject: =\?UTF-8\?B\?([^?]+)\?=\r$/m);
+ assert.ok(subject);assert.equal(Buffer.from(subject[1],"base64").toString("utf8"),"Autokorvtõstuk – tööteavitus");
+ assert.match(body,/Autokorvtõstuki tööplaanis/);assert.doesNotMatch(body,/Tõstuk24/);
  assert.match(raw,/To: worker@example.test\r\n/); assert.match(body,/03\.01\.2027/); assert.match(body,/08:15 – 09:45/); assert.match(body,/Näidistee 1/);assert.match(body,/Pese fassaad/);assert.doesNotMatch(body,/45 €|Hind on/);assert.match(body,new RegExp(job));
  assert.throws(()=>rawMessage({...claim,email:"worker@example.test\r\nBcc: other@example.test"}));
 });

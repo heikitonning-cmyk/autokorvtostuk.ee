@@ -22,11 +22,11 @@ export function rawMessage(job) {
   const start=/^\d{2}:\d{2}$/.test(job.start??"")?job.start:"";
   const end=/^\d{2}:\d{2}$/.test(job.end??"")?job.end:"";
   const details=workerTask(typeof job.description==="string"?job.description.slice(0,2000):"");
-  const body=["Tõstuk24 tööplaanis on sulle määratud töö.","","Kuupäev: "+date,"Kellaaeg: "+(start||"täpsustamisel")+(end?" – "+end:""),
+  const body=["Autokorvtõstuki tööplaanis on sulle määratud töö.","","Kuupäev: "+date,"Kellaaeg: "+(start||"täpsustamisel")+(end?" – "+end:""),
     "Aadress: "+text(job.address,500),...(details?["Tööülesanne: "+details]:[]),
     ...(text(job.phone,50)?["Tellija telefon: "+text(job.phone,50)]:[]),"","Ava töö äpis: https://app.autokorvtostuk.ee/operator/jobs/"+job.job_id,
     "Kui aeg või töö muutub, vaata viimast infot äpist."].join("\r\n");
-  const subject="=?UTF-8?B?"+encode("Tõstuk24 – tööteavitus")+"?=";
+  const subject="=?UTF-8?B?"+encode("Autokorvtõstuk – tööteavitus")+"?=";
   return base64url(["From: =?UTF-8?B?"+encode("Autokorvtõstuk")+"?= <"+sender+">","To: "+job.email,"Subject: "+subject,
     "Message-ID: <tostuk24.job."+job.id+"@app.autokorvtostuk.ee>","Date: "+new Date().toUTCString(),
     "MIME-Version: 1.0","Content-Type: text/plain; charset=UTF-8","Content-Transfer-Encoding: base64",
