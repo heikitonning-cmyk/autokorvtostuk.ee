@@ -1,3 +1,6 @@
+import { OperatorClock, JobClockActions } from '@/components/OperatorClock'
+import { getClockState } from '@/app/operator/time/actions'
+import type { ClockState } from '@/lib/operator-clock'
 import { workerTask } from '@/lib/worker-task'
 import { jobWithActualTime } from '@/lib/actual-work-time'
 import Link from 'next/link'
@@ -18,7 +21,7 @@ function longDate(date: string) {
   })
 }
 
-function PlanJobCard({ job }: { job: any }) {
+function PlanJobCard({ job, clock, today, showReturn }: { job: any; clock: ClockState; today: string; showReturn: boolean }) {
   return <div className="job-card">
     <Link href={`/operator/jobs/${job.id}`} className="stack" style={{color:"inherit",textDecoration:"none"}} aria-label={`Ava töö: ${job.address || "Aadress määramata"}`}><div className="job-card-top"><strong>{operatorJobTime(job)}</strong><StatusBadge status={job.status as JobStatus} /></div>
     {job.actual_work_time&&<small className="muted">Tegelik aeg · saatelehe järgi{job.actual_work_time.nextDay?' · lõpp järgmisel päeval':''}</small>}
@@ -26,21 +29,25 @@ function PlanJobCard({ job }: { job: any }) {
     <p>Juht: <strong>{job.driver_name || (!job.dispatch_managed && job.operator?.name) || 'määramata'}</strong></p>
     {job.description && <p className="simple-job-description">{workerTask(job.description)}</p>}</Link>
     <div className="stack top-gap"><JobContactActions navigationUrl={job.address ? wazeUrl(job.address) : null} phoneUrl={jobPhoneHref(job)} />
-      <Link className="button primary wide" href={`/operator/jobs/${job.id}#photos`}>Ava töö ja lisa fotod</Link>
+      <JobClockActions state={clock} job={job} date={today} showReturn={showReturn}/><Link className="button primary wide" href={`/operator/jobs/${job.id}#photos`}>Ava töö ja lisa fotod</Link>
     </div>
   </div>
 }
 
 export default async function OperatorPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  await requireView('worker')
-  const [jobs, params] = await Promise.all([
+  const user=await requireView('worker')
+  const [jobs, params, clock] = await Promise.all([
     getSharedLiftCalendar(true),
     searchParams,
+    user.role==='operator'?getClockState():Promise.resolve({enabled:false} as ClockState),
   ])
   const errorText = Array.isArray(params.error) ? params.error[0] : params.error
   const view = params.view === 'history' ? 'history' : 'active'
 
   const today = tallinnDate()
+  const assignedToday=jobs.filter(j=>j.planned_date===today&&j.driver_employee_id===clock.employeeId&&j.status!=='tuhistatud').sort((a,b)=>String(a.planned_time??'99:99').localeCompare(String(b.planned_time??'99:99')))
+  const lastJob=assignedToday.at(-1)
+  const lastId=lastJob?.id
   const filteredJobs = operatorPlanJobs(jobs.map(jobWithActualTime), view, today)
   const visibleJobs = filteredJobs.filter(job => operatorJobDate(job))
 
@@ -57,16 +64,18 @@ export default async function OperatorPage({ searchParams }: { searchParams: Pro
     {params.done && <div className="alert success">Töö lõpetatud ja salvestatud.</div>}
     {errorText && <div className="alert danger">{errorText}</div>}
 
+    {view==='active'&&<OperatorClock state={clock}/>}
+    {view==='active'&&lastJob&&!filteredJobs.some(job=>job.id===lastJob.id)&&<JobClockActions state={clock} job={lastJob} date={today} showReturn/>}
     <section>
       <div className="section-title"><h2>{view === 'history' ? 'Varasemad tööd' : 'Tööplaan'}</h2></div>
       <div className="segmented"><Link className={view === 'active' ? 'active' : ''} href="/operator">Tänased ja tulevased</Link><Link className={view === 'history' ? 'active' : ''} href="?view=history">Varasemad tööd</Link></div>
       <div className="calendar-list">{orderWorkPlanDates(groups.keys(), view, today).map(date => <section key={date}>
         <h2>{date === today ? 'Täna · ' : ''}{longDate(date)}</h2>
-        <div className="job-list">{groups.get(date)?.map((job: any) => <PlanJobCard key={job.id} job={job} />)}</div>
+        <div className="job-list">{groups.get(date)?.map((job: any) => <PlanJobCard key={job.id} job={job} clock={clock} today={today} showReturn={job.id===lastId}/>)}</div>
       </section>)}
       {unscheduled.length > 0 && <section>
         <h2>Aeg määramata</h2>
-        <div className="job-list">{unscheduled.map((job: any) => <PlanJobCard key={job.id} job={job} />)}</div>
+        <div className="job-list">{unscheduled.map((job: any) => <PlanJobCard key={job.id} job={job} clock={clock} today={today} showReturn={job.id===lastId}/>)}</div>
       </section>}
       {visibleJobs.length === 0 && unscheduled.length === 0 && <div className="empty">{view === 'active' ? 'Tänaseks ja edaspidiseks töid praegu ei ole.' : 'Selles vaates töid praegu ei ole.'}</div>}</div>
     </section>

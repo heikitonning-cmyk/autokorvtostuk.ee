@@ -1,5 +1,7 @@
 'use client'
 import Link from 'next/link'
+import { clockSuggestion,activityLabel,type ClockDay } from '@/lib/operator-clock'
+import { tallinnClock } from '@/lib/payroll'
 import { continuationSchedule } from '@/lib/job-series'
 import type { DayJob } from '@/lib/work-days'
 import { driverDayFromJobs, unusedJobDraft } from '@/lib/driver-travel'
@@ -23,7 +25,7 @@ function SavedAddress({sites,onChoose}:{sites:DispatchSite[];onChoose:(site:Disp
   const [search,setSearch]=useState(''),[neste,setNeste]=useState(false)
   return <details><summary>Vali salvestatud aadress</summary><div className="stack top-gap"><input aria-label="Otsi aadressi" placeholder="Otsi aadressi" value={search} onChange={e=>setSearch(e.target.value)}/><label className="check-row"><input type="checkbox" checked={neste} onChange={e=>setNeste(e.target.checked)}/> Näita Neste aadresse</label><select aria-label="Salvestatud aadress" value="" onChange={e=>{const site=sites.find(s=>s.id===e.target.value);if(site) onChoose(site)}}><option value="">Vali aadress</option>{visibleDispatchSites(sites,neste,search).map(s=><option key={s.id} value={s.id}>{s.address||s.name}</option>)}</select></div></details>
 }
-export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,continuation,waitingJob,focusJobId}:{data:DayData;employees:DispatchEmployee[];sites:DispatchSite[];requestId:string;newJobId?:string;pricing:PriceSettings;continuation?:{job:DayJob;data:DayData};waitingJob?:any;focusJobId?:string}) {
+export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,continuation,waitingJob,focusJobId,clockRows=[]}:{clockRows?:ClockDay[];data:DayData;employees:DispatchEmployee[];sites:DispatchSite[];requestId:string;newJobId?:string;pricing:PriceSettings;continuation?:{job:DayJob;data:DayData};waitingJob?:any;focusJobId?:string}) {
   const [date,setDate]=useState(data.date)
   const [waiting,setWaiting]=useState(!data.date)
   const [waitingReason,setWaitingReason]=useState(waitingJob?.waiting_reason??'')
@@ -114,6 +116,26 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
         {waiting&&<label>Ootel põhjus<input maxLength={300} placeholder="Näiteks ootab plusskraade" value={waitingReason} onChange={e=>setWaitingReason(e.target.value)}/></label>}
         {!waiting&&date!==data.date&&data.jobs.length>0&&<small className="muted">Kuupäeva muutmine viib kõik selle vormi objektid ja palgatunnid valitud päevale.</small>}
       </section>
+      {clockRows.length>0&&date===data.date&&!waiting&&!continuation&&<section className="form-card stack">
+        <h2>Tööliste registreeritud tööajad</h2>
+        {clockRows.map(row=>{
+          const existing=workers.find(w=>w.id===row.employee_id)
+          const pause=existing?(existing.override?existing.pause:shared.pause):'0'
+          const suggestion=clockSuggestion(row,pause)
+          const end=row.ended_at??row.estimated_end_at
+          const existingTime=existing?(existing.override?existing:shared):null
+          const matches=suggestion&&existingTime&&suggestion.start===existingTime.start&&suggestion.end===existingTime.end&&suggestion.overnight===existingTime.overnight
+          return <div key={row.employee_id} className="stack">
+            <strong>{employees.find(e=>e.id===row.employee_id)?.name??'Tööline'} · {activityLabel(row.activity)}</strong>
+            <p>{tallinnClock(new Date(row.started_at))}–{end?tallinnClock(new Date(end)):'—'} · {row.ended_at?'Töölise kinnitatud lõpp':row.estimated_end_at?'Hinnanguline sõidu lõpp':'Lõpp märkimata'}</p>
+            {suggestion?<button type="button" className="button secondary" onClick={()=>{
+              setAutoTimes(old=>({...old,[row.employee_id]:null}))
+              setWorkers(list=>list.some(w=>w.id===row.employee_id)?list.map(w=>w.id===row.employee_id?{...w,...suggestion,override:true}:w):[...list,{id:row.employee_id,...suggestion,override:true}])
+            }}>{matches?'Ajad juba kattuvad':'Kasuta registreeritud aegu'}</button>:<small>Kontrolli päeva käsitsi; puuduvat lõppu ei oletata.</small>}
+          </div>
+        })}
+        <small>Ajad ei muuda palka enne päeva salvestamist. Paus jääb senisele väärtusele. Hinnangut saab korrigeerida.</small>
+      </section>}
       {jobs.map((j,index)=>{
         const worker=workers.find(w=>w.id===j.driver_employee_id)
         const paid=preview.find(w=>w.id===j.driver_employee_id)
