@@ -42,11 +42,12 @@ test('resume preserves history, excludes breaks, updates one wage and protects e
   assert.equal((await db.query('select * from public.payroll_entries where employee_id=$1 and work_date=$2',[a,date])).rows.length,1)
   // Manual changes after an auto close are not silently replaced.
   await resume('13:15')
-  await db.exec("select set_config('app.work_day_write','clock',true)")
-  // Use the ordinary, manager-approved day change path in this test fixture.
-  await db.exec(`select set_config('request.jwt.claim.sub','${manager}',false); select set_config('app.work_day_write','yes',true)`)
-  await db.query('update public.payroll_entries set break_minutes=50 where id=$1',[original.id])
-  await db.exec(`select set_config('request.jwt.claim.sub','${operator}',false);select set_config('app.work_day_write','',true)`)
+  await login(manager)
+  const expected={revision:(await db.query<any>('select revision from public.work_days where work_date=$1',[date])).rows[0].revision,
+    jobs:[],entries:(await db.query('select id,updated_at::text updated_at from public.payroll_entries where work_date=$1',[date])).rows}
+  const correction={start_minute:480,end_minute:780,break_minutes:50,next_day:false}
+  await db.query('select public.save_work_day($1,$2,$3,$4,$5,$6)',[randomUUID(),date,JSON.stringify(expected),JSON.stringify(correction),'[]',JSON.stringify([{id:a}])])
+  await db.exec(`reset role;select set_config('request.jwt.claim.sub','${operator}',false)`)
   const changed=await entry()
   await end('14:00');await apply()
   assert.equal((await clock()).payroll_state,'review')
