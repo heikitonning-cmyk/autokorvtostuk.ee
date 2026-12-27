@@ -125,10 +125,11 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
           const suggestion=clockSuggestion(row,pause)
           const end=row.ended_at??row.estimated_end_at
           const existingTime=existing?(existing.override?existing:shared):null
-          const matches=suggestion&&existingTime&&suggestion.start===existingTime.start&&suggestion.end===existingTime.end&&suggestion.overnight===existingTime.overnight
+          const matches=suggestion&&existingTime&&suggestion.start===existingTime.start&&suggestion.end===existingTime.end&&suggestion.overnight===existingTime.overnight&&suggestion.pause===existingTime.pause
           return <div key={row.employee_id} className="stack">
             <strong>{employees.find(e=>e.id===row.employee_id)?.name??'Tööline'} · {activityLabel(row.activity)}</strong>
             <p>{tallinnClock(new Date(row.started_at))}–{end?tallinnClock(new Date(end)):'—'} · {row.ended_at?'Töölise kinnitatud lõpp':row.estimated_end_at?'Hinnanguline sõidu lõpp':'Lõpp märkimata'}</p>
+            {!!row.resume_break_minutes&&<small>Vahepealsed pausid: {row.resume_break_minutes} min</small>}
             {row.payroll_state==='applied'&&<small>Registreeritud tegelik aeg kanti automaatselt palgaarvestusse.</small>}
             {row.payroll_state==='review'&&<p className="alert">{row.payroll_detail??'Palgaarvestus vajab kontrolli.'}</p>}
             {suggestion?<button type="button" className="button secondary" onClick={()=>{
@@ -137,7 +138,7 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
             }}>{matches?'Ajad juba kattuvad':'Kasuta registreeritud aegu'}</button>:<small>Kontrolli päeva käsitsi; puuduvat lõppu ei oletata.</small>}
           </div>
         })}
-        <small>Tegelik kinnitatud lõpp uuendab palgaarvestust automaatselt. Hinnanguline lõpp ja vastuolulised kirjed vajavad kontrolli. Paus jääb seniseks; aega saab parandada.</small>
+        <small>Tegelik kinnitatud lõpp uuendab palgaarvestust automaatselt. Hinnanguline lõpp ja vastuolulised kirjed vajavad kontrolli. Varasem paus säilib ja jätkamiste vahelised pausid lisanduvad; aega saab parandada.</small>
       </section>}
       {jobs.map((j,index)=>{
         const worker=workers.find(w=>w.id===j.driver_employee_id)
