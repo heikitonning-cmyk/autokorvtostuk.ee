@@ -13,7 +13,7 @@ export async function getClockState():Promise<ClockState>{
 }
 export async function clockAction(action:'start'|'return'|'end',jobId?:string,activity='manual'):Promise<{error?:string;navigation?:string;state?:ClockState}> {
   const user=await currentUser()
-  if(!user?.active||user.role!=='operator')return {error:'Puudub töölise õigus.'}
+  if(!user?.active||!['operator','manager'].includes(user.role))return {error:'Puudub töölise õigus.'}
   if(!['start','return','end'].includes(action))return {error:'Tundmatu toiming.'}
   const db=await createClient()
   const {data,error}=await db.rpc('operator_clock_v1',{p_action:action,p_job_id:jobId??null,p_activity:activity})

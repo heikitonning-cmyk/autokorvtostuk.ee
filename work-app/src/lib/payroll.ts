@@ -16,7 +16,7 @@ export function parseRate(value: string): number {
   if (!/^\d{1,4}(\.\d{1,2})?$/.test(normalized)) throw new Error('Sisesta tunnihind kuni kahe komakohaga.')
   const [whole, fraction = ''] = normalized.split('.')
   const cents = Number(whole) * 100 + Number(fraction.padEnd(2, '0'))
-  if (cents <= 0 || cents > 999999) throw new Error('Tunnihind peab olema suurem kui 0 ja kuni 9999,99 €.')
+  if (cents < 0 || cents > 999999) throw new Error('Tunnihind peab olema vahemikus 0–9999,99 €.')
   return cents
 }
 

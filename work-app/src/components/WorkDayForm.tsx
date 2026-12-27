@@ -52,6 +52,7 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
   const jobs=waiting&&!waitingJob?allJobs.filter(j=>!data.jobs.some(old=>old.id===j.id)):allJobs
   const actualTimes=new Map(data.jobs.map(j=>[j.id,j.actual_work_time]))
   const [autoTimes,setAutoTimes]=useState<Record<string,number|null>>(()=>Object.fromEntries(initialSchedule.workers.map(w=>{
+    if(clockRows.some(c=>c.employee_id===w.id&&c.ended_at&&c.payroll_state==='applied'))return [w.id,null]
     const current=w.override?w:initialSchedule.day
     if(!data.entries.length&&!waitingJob&&!continuation)return [w.id,0]
     for(const buffer of [45,0]){
@@ -128,13 +129,15 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
           return <div key={row.employee_id} className="stack">
             <strong>{employees.find(e=>e.id===row.employee_id)?.name??'Tööline'} · {activityLabel(row.activity)}</strong>
             <p>{tallinnClock(new Date(row.started_at))}–{end?tallinnClock(new Date(end)):'—'} · {row.ended_at?'Töölise kinnitatud lõpp':row.estimated_end_at?'Hinnanguline sõidu lõpp':'Lõpp märkimata'}</p>
+            {row.payroll_state==='applied'&&<small>Registreeritud tegelik aeg kanti automaatselt palgaarvestusse.</small>}
+            {row.payroll_state==='review'&&<p className="alert">{row.payroll_detail??'Palgaarvestus vajab kontrolli.'}</p>}
             {suggestion?<button type="button" className="button secondary" onClick={()=>{
               setAutoTimes(old=>({...old,[row.employee_id]:null}))
               setWorkers(list=>list.some(w=>w.id===row.employee_id)?list.map(w=>w.id===row.employee_id?{...w,...suggestion,override:true}:w):[...list,{id:row.employee_id,...suggestion,override:true}])
             }}>{matches?'Ajad juba kattuvad':'Kasuta registreeritud aegu'}</button>:<small>Kontrolli päeva käsitsi; puuduvat lõppu ei oletata.</small>}
           </div>
         })}
-        <small>Ajad ei muuda palka enne päeva salvestamist. Paus jääb senisele väärtusele. Hinnangut saab korrigeerida.</small>
+        <small>Tegelik kinnitatud lõpp uuendab palgaarvestust automaatselt. Hinnanguline lõpp ja vastuolulised kirjed vajavad kontrolli. Paus jääb seniseks; aega saab parandada.</small>
       </section>}
       {jobs.map((j,index)=>{
         const worker=workers.find(w=>w.id===j.driver_employee_id)

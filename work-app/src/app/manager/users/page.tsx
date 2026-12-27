@@ -1,3 +1,5 @@
+import { UserWorkSettings } from '@/components/UserWorkSettings'
+import { requireUser } from '@/lib/session'
 import { InviteLinkForm } from '@/components/InviteLinkForm'
 import { getUsersAndInvites } from '@/lib/users'
 import { revokeWorkerInvite } from './actions'
@@ -7,12 +9,13 @@ function dateTime(value: string) {
 }
 
 export default async function UsersPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const [{ users, invites }, params] = await Promise.all([getUsersAndInvites(), searchParams])
+  const caller=await requireUser('manager')
+  const [{ users, invites, employees }, params] = await Promise.all([getUsersAndInvites(), searchParams])
   const errorText = Array.isArray(params.error) ? params.error[0] : params.error
   const now = Date.now()
 
   return <div className="page stack-lg">
-    <div><p className="eyebrow">Juht</p><h1>Kasutajad</h1><p className="muted">Töömehed loovad konto ainult sinu kutselingi kaudu.</p></div>
+    <div><p className="eyebrow">Juht</p><h1>Kasutajad</h1><p className="muted">Muuda konto ligipääsuõigusi ning juhi valikut ja tunnihinda eraldi. Uued kasutajad loovad konto kutselingi kaudu.</p></div>
     {params.revoked && <div className="alert success">Kutse tühistati.</div>}
     {errorText && <div className="alert danger">{errorText}</div>}
 
@@ -20,11 +23,12 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
 
     <section>
       <div className="section-title"><h2>Kasutajad</h2><span className="count">{users.length}</span></div>
-      <div className="customer-grid">{users.map((user: any) => <div className="customer-card" key={user.id}>
-        <div><strong>{user.name || user.email}</strong><small>{user.email}</small></div>
+      <div className="stack">{users.map((user: any) => <details className="detail-card" key={user.id}><summary><strong>{user.name || user.email}</strong> · {user.role==='manager'?'Juhataja':'Töötaja'}{caller.id===user.id?' (mina)':''}</summary><div className="stack top-gap">
+        <small>{user.email}</small>
         <div className="job-meta"><span>{user.role === 'manager' ? 'Juht' : 'Kasutaja'}</span><span>{user.active ? 'Aktiivne' : 'Mitteaktiivne'}</span></div>
         {user.phone && <small>{user.phone}</small>}
-      </div>)}</div>
+        <UserWorkSettings key={`${user.id}-${user.updated_at}`} user={user} self={caller.id===user.id} employee={employees.find(e=>e.clock_user_id===user.id)} available={employees.filter(e=>!e.clock_user_id)}/>
+      </div></details>)}</div>
     </section>
 
     <section>
@@ -40,3 +44,4 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
     </section>
   </div>
 }
+

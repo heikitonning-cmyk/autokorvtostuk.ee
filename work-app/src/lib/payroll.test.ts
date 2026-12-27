@@ -15,10 +15,12 @@ test('invalid clocks, breaks and reversed times cannot produce wages', () => {
   assert.equal(calculateTime('22:00','06:00','30', true).paidMinutes, 450)
   assert.throws(() => calculateTime('08:00','17:00','0', true))
 })
-test('rate parsing is exact and rejects invalid or nonpositive rates', () => {
+test('rate parsing is exact and allows explicit zero and rejects invalid rates', () => {
   assert.equal(parseRate(' 15.05 '), 1505)
   assert.equal(parseRate('0,01'), 1)
-  for (const rate of ['', '0', '-1', '12.345', 'Infinity', '1e2', '10000']) assert.throws(() => parseRate(rate))
+  assert.equal(parseRate('0'), 0)
+  assert.equal(wageCents(510, parseRate('0')), 0)
+  for (const rate of ['', '-1', '12.345', 'Infinity', '1e2', '10000']) assert.throws(() => parseRate(rate))
   assert.equal(wageCents(1, 100), 2)
   assert.equal(wageCents(1, 30), 1)
 })
@@ -73,3 +75,4 @@ test('job addresses label and filter payroll entries without requiring a saved s
   assert.equal(entryLocation({ site_id: null, job: null }, id => id), 'Objektita')
   assert.equal(matchesEntryLocation({ site_id: null, job: null }, 'none'), true)
 })
+
