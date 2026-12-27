@@ -42,4 +42,14 @@ export const nextPendingStop = <T extends { status: JobStopStatus; sequence_no: 
     .find((stop) => stop.status === 'pending') ?? null
 
 export const wazeUrl = (address: string) =>
-  `https://www.waze.com/ul?q=${encodeURIComponent(address)}&navigate=yes`
+  `https://waze.com/ul?q=${encodeURIComponent(address)}&navigate=yes`
+
+/** Mobile staff use the installed Waze app. Do not send them through the web
+ * interstitial; keep the HTTPS link available as the manual fallback. */
+export function wazeLaunchUrl(webUrl: string, userAgent: string): string {
+  const url = new URL(webUrl)
+  if (url.protocol !== 'https:' || !['waze.com','www.waze.com'].includes(url.hostname) || url.pathname !== '/ul' || url.username || url.password || url.port) {
+    throw new Error('Vigane Waze’i aadress.')
+  }
+  return /iPhone|iPad|iPod|Android/i.test(userAgent) ? `waze://${url.search}` : webUrl
+}
