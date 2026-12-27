@@ -10,12 +10,19 @@ export async function saveWorkDay(_previous:ActionState,form:FormData):Promise<A
   const date=String(form.get('date')??'')
   const targetDate=String(form.get('targetDate')??date)
   let returnJobId:string|null=null
+  let mail=''
+  let notifyIds:string[]|null=null
   
   try {
     const payload=JSON.parse(String(form.get('payload')??''))
     if(!payload.waiting && !validDate(targetDate)) return {error:'Vali kuupäev või märgi Tulevikus / kuupäev määramata.'}
     if(typeof payload.returnJobId==='string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(payload.returnJobId) && payload.jobs.some((j:{id:string})=>j.id===payload.returnJobId)) returnJobId=payload.returnJobId
     const db=await createClient()
+    if(form.has('notifyJobIds')){
+      const ids=JSON.parse(String(form.get('notifyJobIds')))
+      if(!Array.isArray(ids)||ids.some(id=>typeof id!=='string'||!payload.jobs.some((j:{id:string})=>j.id===id))) return {error:'Kontrolli teavitatavaid töid.'}
+      notifyIds=[...new Set<string>(ids)]
+    }
     if(payload.waiting || payload.waitingOrigin) {
       const {error}=await db.rpc('save_waiting_jobs',{p_jobs:payload.jobs,p_expected:payload.expected,p_day:payload.day,p_workers:payload.workers,p_target_date:payload.waiting?null:targetDate,p_reason:payload.waitingReason??''})
       if(error)return {error:error.message}
@@ -30,9 +37,21 @@ export async function saveWorkDay(_previous:ActionState,form:FormData):Promise<A
       return {error:'Kontrolli päeva algust, lõppu, pause, tööliste andmeid ja objektide kellaaegu. Ühtegi muudatust ei salvestatud.'}
     }
     }
+    // A mail problem must never roll back a successful save or re-submit the job.
+    if(notifyIds!==null){
+      try{
+        if(!notifyIds.length)mail='skipped=1'
+        else {
+          const {data,error}=await db.functions.invoke('job-notification',{body:{jobIds:notifyIds}})
+          if(error||!data||!['sent','already','skipped','failed','unknown'].every(k=>Number.isSafeInteger(data[k])&&data[k]>=0)||['sent','already','skipped','failed','unknown'].reduce((sum,k)=>sum+data[k],0)!==notifyIds.length)mail='mailUnknown=1'
+          else mail=new URLSearchParams({notified:String(data.sent),already:String(data.already),skipped:String(data.skipped),mailFailed:String(data.failed),mailUnknown:String(data.unknown)}).toString()
+        }
+      }catch{mail='mailUnknown=1'}
+    }
   } catch {return {error:'Salvestamine ei õnnestunud. Sinu sisestus on alles; proovi uuesti.'}}
   revalidatePath('/manager','layout')
   revalidatePath('/operator','layout')
-  if(returnJobId) redirect(`/manager/jobs/${returnJobId}?saved=1`)
-  redirect(targetDate?`/manager/time/days/${targetDate}?saved=1`:'/manager?saved=1')
+  const query='saved=1'+(mail?'&'+mail:'')
+  if(returnJobId) redirect(`/manager/jobs/${returnJobId}?${query}`)
+  redirect(targetDate?`/manager/time/days/${targetDate}?${query}`:`/manager?${query}`)
 }

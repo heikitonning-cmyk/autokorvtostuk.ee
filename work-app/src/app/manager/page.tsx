@@ -1,3 +1,4 @@
+import { JobNotificationFeedback } from '@/components/JobNotificationFeedback'
 import { jobWithActualTime } from '@/lib/actual-work-time'
 import Link from 'next/link'
 import { JobCard } from '@/components/JobCard'
@@ -16,6 +17,7 @@ export default async function ManagerPage({searchParams}:{searchParams:Promise<R
   const [payroll,refs,pricing]=await Promise.all([getDailyPayrollCosts(dates.filter((date):date is string=>date!==null)),getDispatchReferences(),getPricingSettings()])
   return <div className="page stack-lg"><div className="page-title-row"><div><p className="eyebrow">Euro Kapital</p><h1>Tööplaan</h1></div><Link className="button primary" href="/manager/jobs/new">+ Lisa töö</Link></div>
     {query.deleted&&<p className="alert success">Töö kustutatud.</p>}
+    <JobNotificationFeedback query={query}/>
     <nav className="segmented" aria-label="Tööde valik"><Link href="/manager" className={view==='active'?'active':''}>Tänased ja tulevased</Link><Link href="?view=history" className={view==='history'?'active':''}>Varasemad</Link><Link href="?view=all" className={view==='all'?'active':''}>Kõik</Link></nav>
     <div className="stack-lg">{dates.map(date=><section className="stack" key={date??'undated'}><div className="day-team-heading"><h2>{date===today?'Täna · ':''}{date?new Date(`${date}T12:00:00Z`).toLocaleDateString('et-EE',{weekday:'long',day:'numeric',month:'long'}):'Aeg määramata'}</h2>{date&&<Link className="text-button" href={`/manager/time/days/${date}`}>Muuda päeva →</Link>}</div><div className="job-list">{visible.filter((j:any)=>j.planned_date===date).map((job:any)=><JobCard key={job.id} job={job} forecast={waitingJobForecast(job,refs.employees.find(e=>e.id===job.driver_employee_id),pricing)} driverPay={date&&job.driver_employee_id?payroll[date]?.workers[job.driver_employee_id]:undefined} href={`/manager/jobs/${job.id}`}/>)}</div></section>)}{!visible.length&&<div className="empty">Selles vaates töid ei ole.</div>}</div>
   </div>
