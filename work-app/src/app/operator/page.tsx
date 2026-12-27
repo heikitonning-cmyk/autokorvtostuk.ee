@@ -35,11 +35,11 @@ function PlanJobCard({ job, clock, today, showReturn }: { job: any; clock: Clock
 }
 
 export default async function OperatorPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const user=await requireView('worker')
+  await requireView('worker')
   const [jobs, params, clock] = await Promise.all([
     getSharedLiftCalendar(true),
     searchParams,
-    user.role==='operator'?getClockState():Promise.resolve({enabled:false} as ClockState),
+    getClockState(),
   ])
   const errorText = Array.isArray(params.error) ? params.error[0] : params.error
   const view = params.view === 'history' ? 'history' : 'active'

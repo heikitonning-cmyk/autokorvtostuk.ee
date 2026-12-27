@@ -3,6 +3,7 @@ import type { TimeDraft } from './work-days.ts'
 export type ClockDay = {
   employee_id:string; work_date:string; started_at:string; activity:string;
   returned_at:string|null; estimated_end_at:string|null; ended_at:string|null;
+  payroll_state?:'pending'|'applied'|'review'; payroll_detail?:string|null; payroll_applied_at?:string|null;
 }
 export type ClockState = {enabled:boolean; employeeId?:string; base?:string|null; day?:ClockDay|null; unavailable?:boolean}
 export function canStartNavigation(state:ClockState,job:{driver_employee_id?:string|null;planned_date?:string|null;status?:string;address?:string|null},date:string) {

@@ -141,7 +141,7 @@ export function EmployeeForm({ employee }: {employee?:Employee}) {
   const [effectiveFrom,setEffectiveFrom]=useState(tallinnDate())
   const [applyRate,setApplyRate]=useState(false)
   const router=useRouter()
-  useEffect(()=>{if(state.savedVersion){setApplyRate(false);if(state.savedRate)setRate((state.savedRate/100).toFixed(2));router.refresh()}},[state.savedVersion,router])
+  useEffect(()=>{if(state.savedVersion){setApplyRate(false);if(state.savedRate!=null)setRate((state.savedRate/100).toFixed(2));router.refresh()}},[state.savedVersion,router])
   const [version,setVersion] = useState(employee?.updated_at ?? '')
   useEffect(()=>{ if(state.savedId && !employee) {setName(''); setRate('')} if(state.savedVersion) setVersion(state.savedVersion) },[state,employee])
   return <form action={action} onSubmit={e=>submitDraft(e,action)} className="stack">
@@ -256,3 +256,4 @@ export function PayrollWorkspace({history,month,today,employees,sites,customers,
     {tab==='sites' && <><section className="form-card stack"><h2>Lisa objekt</h2><p className="muted">Siin on samad objektid, mida kasutad tööde juures.</p><SiteForm customers={customers}/></section><section className="detail-card stack"><h2>Olemasolevad objektid</h2>{sites.map(s=><p key={s.id}>{siteName(s.id)}{s.active?'':' · arhiveeritud'}</p>)}</section></>}
   </div>
 }
+
