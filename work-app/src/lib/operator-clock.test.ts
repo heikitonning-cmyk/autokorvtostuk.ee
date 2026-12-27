@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {canStartNavigation,canReturn,clockSuggestion,type ClockState,type ClockDay} from './operator-clock.ts'
+import {canStartNavigation,canResumeNavigation,canReturn,clockSuggestion,type ClockState,type ClockDay} from './operator-clock.ts'
 const date='2026-12-27'
 const state:ClockState={enabled:true,employeeId:'a',base:'Base'}
 const job={driver_employee_id:'a',planned_date:date,status:'kinnitatud',address:'Test'}
@@ -29,4 +29,19 @@ test('missing end stays missing; actual takes precedence over estimated; preserv
 })
 test('overnight interval follows Tallinn local date',()=>{
   assert.deepEqual(clockSuggestion({...active,started_at:'2026-12-27T20:00:00Z',ended_at:'2026-12-27T23:00:00Z'},'0'),{start:'22:00',end:'01:00',pause:'0',overnight:true})
+})
+
+test('closed day can be resumed on a current assigned job; active day, other user, completed job cannot',()=>{
+  const ended={...state,day:{...active,ended_at:'2026-12-27T14:00:00Z'}}
+  assert.equal(canResumeNavigation(ended,job,date),true)
+  assert.equal(canStartNavigation(ended,job,date),false)
+  assert.equal(canResumeNavigation({...state,day:active},job,date),false)
+  assert.equal(canResumeNavigation(ended,{...job,driver_employee_id:'b'},date),false)
+  assert.equal(canResumeNavigation(ended,{...job,status:'tehtud'},date),false)
+  assert.equal(canResumeNavigation(ended,job,'2026-12-28'),false)
+})
+test('clock suggestion adds only the previously unapplied pause from a resumed shift',()=>{
+  const ended={...active,ended_at:'2026-12-27T14:00:00Z',resume_break_minutes:50,applied_resume_break_minutes:20}
+  assert.equal(clockSuggestion(ended,'30')?.pause,'60')
+  assert.equal(clockSuggestion({...ended,applied_resume_break_minutes:50},'80')?.pause,'80')
 })
