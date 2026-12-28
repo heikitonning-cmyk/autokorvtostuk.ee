@@ -1,0 +1,34 @@
+import Link from 'next/link'
+import {euros} from '@/lib/payroll'
+import {knownCostBalance,type objectPriceView} from '@/lib/object-card'
+import {proposalDecision,type ExtraRequest,type WorkRow} from '@/lib/object-workflow'
+import type {ReactNode} from 'react'
+
+export function ObjectCardLink({href,children,label,className=''}:{href:string;children:ReactNode;label:string;className?:string}){
+ return <Link href={href} className={`object-card-link ${className}`} aria-label={label}>{children}</Link>
+}
+
+export function ObjectFinancialCard({view,editHref,documentHref,wage,other,dayHref,requests=[],rows=[]}:{
+ view:ReturnType<typeof objectPriceView>;editHref?:string;documentHref:string;wage:number|null;other?:number;dayHref?:string;requests?:ExtraRequest[];rows?:WorkRow[]
+}){
+ const balance=knownCostBalance(view.total,wage,other)
+ const waiting=requests.filter(r=>!rows.some(row=>row.id===`proposal-${r.id}`)&&proposalDecision(r,rows)==='pending')
+ const content=<>
+   <div className="day-team-heading"><h2>{view.title}</h2><strong className="object-total">{view.total===null?'Määramata':euros(view.total)}</strong></div>
+   {view.secondaryTotal!==null&&<div className="customer-charge-row"><small>Saatelehel</small><strong>{euros(view.secondaryTotal)}</strong></div>}
+   {view.rows.map((r,i)=><div key={i} className="customer-charge-row"><span>{r.label}</span><strong>{euros(r.amount)}</strong></div>)}
+   {view.pending.length>0&&<div className="object-pending"><strong>Kinnitamata lisatööd</strong>{view.pending.map((r,i)=><div key={i} className="customer-charge-row"><span>{r.label}</span><span>{euros(r.amount)}</span></div>)}<small>Ei sisaldu tellija hinnas.</small></div>}
+   {waiting.length>0&&<div className="object-pending"><strong>Lisatööd ootavad kinnitamist</strong>{waiting.map(r=><p key={r.id}>{r.label} · {r.quantity} {r.unit}</p>)}</div>}
+   <div className="object-cost-lines">
+    <div className="customer-charge-row"><span>Päeva palgakulu</span><strong>{wage===null?'Määramata':euros(wage)}</strong></div>
+    <div className="customer-charge-row"><span>Muud kulud</span><strong>{other===undefined?'Sisestamata':euros(other)}</strong></div>
+    <div className="customer-charge-row"><span>{balance.partial?'Jääk enne muid kulusid':'Jääk pärast kulusid'}</span><strong>{balance.amount===null?'Määramata':euros(balance.amount)}</strong></div>
+   </div>
+   <span className="object-card-edit">{editHref?'Muuda tööridu, lisatöid ja kulusid ✎':'Vaata saatelehte / arvet →'}</span>
+ </>
+ return <section className="detail-card object-financial-card stack" aria-label="Objekti hind ja kulud">
+   <ObjectCardLink href={editHref??documentHref} label={editHref?'Muuda hinda, tööridu, lisatöid ja kulusid':'Vaata saatelehte või arvet'} className="stack">{content}</ObjectCardLink>
+   {dayHref&&<Link href={dayHref} className="object-cost-link text-button">Muuda tööpäeva palgatunde →</Link>}
+   {wage===null&&<small>Kui päeval on mitu objekti, kuvatakse palgatunnid eraldi.</small>}
+ </section>
+}

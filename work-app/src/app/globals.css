@@ -178,3 +178,23 @@ a.metric-card:focus-visible,a.attention-card:focus-visible,a.capacity-chip:focus
 .manager-nav-more{display:none}
 @media(max-width:600px){.manager-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));min-height:60px;height:auto;align-items:center;gap:0;padding:4px 8px max(4px,env(safe-area-inset-bottom))}.manager-nav a.manager-nav-desktop{display:none}.manager-nav-more{display:block;position:relative;text-align:center;min-width:0;font-size:12px;font-weight:700;color:#475467}.manager-nav-more summary{list-style:none;padding:12px 4px;cursor:pointer}.manager-nav-more summary::-webkit-details-marker{display:none}.manager-nav-more>div{position:absolute;bottom:calc(100% + 6px);right:0;min-width:142px;background:white;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:4px}.manager-nav-more>div a{min-height:42px;font-size:14px}.app-shell:has(.manager-nav){padding-bottom:95px}}
 .work-line-summary{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;text-align:left;background:none;border:0;padding:2px;cursor:pointer;color:inherit;min-height:44px}.work-line-summary>span{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}.work-line-summary>strong{flex-shrink:0;white-space:nowrap}.work-line-summary small{display:block;color:#667085;font-weight:400;font-size:12px}.work-line-summary>strong small{display:inline}
+/* Each editable card is a semantic, full-width link with a direct target. */
+.object-card-link{display:block;color:inherit;text-decoration:none;min-width:0;border-radius:12px}
+.object-card-link:focus-visible,.object-cost-link:focus-visible{outline:3px solid #1976c2;outline-offset:4px}
+.object-card-edit{display:block;text-align:right;font-size:13px;font-weight:700;color:#3e526b;margin-top:8px}
+.object-card-link:hover .object-card-edit{text-decoration:underline}
+.object-total{font-size:clamp(20px,4.7vw,28px);white-space:nowrap;flex-shrink:0}
+.object-financial-card .day-team-heading{align-items:flex-start;gap:8px}
+.object-financial-card .day-team-heading h2{min-width:0;overflow-wrap:anywhere}
+.object-cost-lines,.object-cost-link{padding-top:10px;border-top:1px solid var(--line)}
+.object-cost-lines>.customer-charge-row+.customer-charge-row{margin-top:10px}
+.object-cost-link{color:inherit;text-decoration:none;padding-bottom:4px}
+.object-cost-link small{display:block;color:#3e526b;font-weight:600}
+.object-pending{padding:9px 10px;border-radius:9px;background:#fff7e2}
+.object-pending p{margin:5px 0}
+.object-contact-card p{overflow-wrap:anywhere;margin:3px 0}
+.object-section>summary{cursor:pointer;font-weight:750}
+.object-section[open]>summary{margin-bottom:10px}
+.object-overview .object-card-link>h1{margin-top:9px}
+.object-overview .object-card-link>p{margin-top:8px}
+@media(max-width:480px){.object-financial-card .customer-charge-row>span{min-width:0;overflow-wrap:anywhere}.object-financial-card .customer-charge-row>strong{flex-shrink:0}.object-financial-card .day-team-heading h2{font-size:clamp(19px,4.5vw,25px)}}

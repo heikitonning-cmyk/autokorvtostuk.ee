@@ -7,6 +7,7 @@ import type { DayJob } from '@/lib/work-days'
 import { driverDayFromJobs, unusedJobDraft } from '@/lib/driver-travel'
 import { payrollRateForDate } from '@/lib/payroll-rates'
 import type { PriceSettings } from '@/lib/domain'
+import {editSectionVisibility,type ObjectEditSection} from '@/lib/object-card'
 import { CustomerPriceSummary } from '@/components/CustomerPriceSummary'
 import { CustomerPriceFields } from '@/components/CustomerPriceFields'
 import { billingMode, continuationPricing, duplicatePricing, editableWorkRows, withWorkRows, jobCrew, priceTemplate, type JobTemplate,type ExtraRequest } from '@/lib/object-workflow'
@@ -26,7 +27,8 @@ function SavedAddress({sites,onChoose}:{sites:DispatchSite[];onChoose:(site:Disp
   const [search,setSearch]=useState(''),[neste,setNeste]=useState(false)
   return <details><summary>Vali salvestatud aadress</summary><div className="stack top-gap"><input aria-label="Otsi aadressi" placeholder="Otsi aadressi" value={search} onChange={e=>setSearch(e.target.value)}/><label className="check-row"><input type="checkbox" checked={neste} onChange={e=>setNeste(e.target.checked)}/> Näita Neste aadresse</label><select aria-label="Salvestatud aadress" value="" onChange={e=>{const site=sites.find(s=>s.id===e.target.value);if(site) onChoose(site)}}><option value="">Vali aadress</option>{visibleDispatchSites(sites,neste,search).map(s=><option key={s.id} value={s.id}>{s.address||s.name}</option>)}</select></div></details>
 }
-export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,continuation,copyJob,waitingJob,focusJobId,extraRequests=[],clockRows=[]}:{clockRows?:ClockDay[];data:DayData;employees:DispatchEmployee[];sites:DispatchSite[];requestId:string;newJobId?:string;pricing:PriceSettings;continuation?:{job:DayJob;data:DayData};copyJob?:DayJob;waitingJob?:any;focusJobId?:string;extraRequests?:ExtraRequest[]}) {
+export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,continuation,copyJob,waitingJob,focusJobId,section,contactEmailDefault,extraRequests=[],clockRows=[]}:{section?:ObjectEditSection;contactEmailDefault?:string;clockRows?:ClockDay[];data:DayData;employees:DispatchEmployee[];sites:DispatchSite[];requestId:string;newJobId?:string;pricing:PriceSettings;continuation?:{job:DayJob;data:DayData};copyJob?:DayJob;waitingJob?:any;focusJobId?:string;extraRequests?:ExtraRequest[]}) {
+  const visible=editSectionVisibility(section)
   const [date,setDate]=useState(data.date)
   const [waiting,setWaiting]=useState(!data.date)
   const [waitingReason,setWaitingReason]=useState(waitingJob?.waiting_reason??'')
@@ -49,7 +51,7 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
   })
   const [shared,setShared]=useState(initialSchedule.day),[workerDrafts,setWorkers]=useState<WorkerDraft[]>(initialSchedule.workers)
   const blank=(id:string):JobDraft=>({id,manager_note:'',payer_name:'',address:'',planned_time:'',planned_end_time:'',contact_phone:'',description:'',driver_employee_id:'',site_id:'',customer_pricing:defaultCustomerPricing(pricing)})
-  const initialPrice=(j:DayJob)=>{const p=initialCustomerPricing(j,pricing);return j.id===focusJobId&&!j.actual_work_time&&p.work_rows===undefined&&billingMode(p)==='fixed'?withWorkRows(p,'fixed',editableWorkRows(p,j.manager_notes?.content??'')):p}
+  const initialPrice=(j:DayJob)=>{const p=initialCustomerPricing(j,pricing);return visible.pricing&&j.id===focusJobId&&!j.actual_work_time&&p.work_rows===undefined&&billingMode(p)==='fixed'?withWorkRows(p,'fixed',editableWorkRows(p,j.manager_notes?.content??'')):p}
   const [allJobs,setJobs]=useState<JobDraft[]>(()=>[...data.jobs.map(j=>({id:j.id,manager_note:j.manager_notes?.content??'',payer_name:j.payer_name??'',address:j.address??'',planned_time:j.planned_time?.slice(0,5)??'',planned_end_time:j.planned_end_time?.slice(0,5)??'',contact_phone:j.contact_phone??'',description:j.description??'',driver_employee_id:j.driver_employee_id??'',site_id:j.site_id??'',customer_pricing:initialPrice(j)})),...(newJobId?[continuation?{...blank(newJobId),...continuation.job,id:newJobId,manager_note:continuation.job.manager_notes?.content??'',payer_name:continuation.job.payer_name??'',address:continuation.job.address??'',planned_time:continuation.job.planned_time?.slice(0,5)??'',planned_end_time:continuation.job.planned_end_time?.slice(0,5)??'',contact_phone:continuation.job.contact_phone??'',description:continuation.job.description??'',driver_employee_id:continuation.job.driver_employee_id??'',site_id:continuation.job.site_id??'',customer_pricing:continuationPricing(initialCustomerPricing(continuation.job,pricing))}:copyJob?{...blank(newJobId),address:copyJob.address??'',site_id:copyJob.site_id??'',contact_phone:copyJob.contact_phone??'',payer_name:copyJob.payer_name??'',description:copyJob.description??'',customer_pricing:duplicatePricing(initialCustomerPricing(copyJob,pricing))}:blank(newJobId)]:[])])
   const jobs=waiting&&!waitingJob?allJobs.filter(j=>!data.jobs.some(old=>old.id===j.id)):allJobs
   const actualTimes=new Map(data.jobs.map(j=>[j.id,j.actual_work_time]))
@@ -120,13 +122,13 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
     } catch(err){setLocalError((err as Error).message)}
   }} className="stack-lg">
     <fieldset disabled={pending} className="payroll-fields stack-lg">
-      <section className="form-card stack">
+      {visible.work&&<section className="form-card stack">
         {!waiting&&focusJobId&&!waitingJob&&<p><strong>Objekti kuupäev: {date.split('-').reverse().join('.')}</strong> · <Link href={`/manager/jobs/${focusJobId}/manage`}>Muuda kuupäeva</Link></p>}
         {!waiting&&(!focusJobId||waitingJob)&&<label>Kuupäev<input type="date" required min="2000-01-01" max="2099-12-31" value={date} onChange={e=>setDate(e.target.value)}/></label>}
         {!continuation&&(newJobId||waitingJob)&&<label className="check-row"><input type="checkbox" checked={waiting} onChange={e=>setWaiting(e.target.checked)}/>Tulevikus / kuupäev määramata</label>}
         {waiting&&<label>Ootel põhjus<input maxLength={300} placeholder="Näiteks ootab plusskraade" value={waitingReason} onChange={e=>setWaitingReason(e.target.value)}/></label>}
         {!waiting&&date!==data.date&&data.jobs.length>0&&<small className="muted">Kuupäeva muutmine viib kõik selle vormi objektid ja palgatunnid valitud päevale.</small>}
-      </section>
+      </section>}
       {!focusJobId&&clockRows.length>0&&date===data.date&&!waiting&&!continuation&&<section className="form-card stack">
         <h2>Tööliste registreeritud tööajad</h2>
         {clockRows.map(row=>{
@@ -166,6 +168,7 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
         return <details className="form-card stack" key={j.id} id={`job-${j.id}`} open={j.id===focusJobId||!!waitingJob||jobs.length===1||!savedIds.has(j.id)}>
           <summary>{j.address||'Uus objekt'}</summary>
           <div className="stack top-gap">
+            {visible.work&&<>
             {!savedIds.has(j.id)&&<label>Töömall<select aria-label="Töömall" value="" onChange={e=>{const template=e.target.value as JobTemplate;if(!template)return;const next=priceTemplate(pricing,template);updateJob(j.id,{customer_pricing:{...next,team_ids:team},...(template==='no_lift'?{driver_employee_id:''}:{})})}}><option value="">Vali vajadusel mall</option><option value="lift_rent">Tõstukirent</option><option value="lift_work">Tõstukiga remont</option><option value="no_lift">Töö tõstukita</option></select></label>}
             <label>Aadress<input required={savedIds.has(j.id)||!unusedJobDraft(j,defaultCustomerPricing(pricing))} maxLength={500} value={j.address} placeholder="Tänav, maja, linn" onChange={e=>updateJob(j.id,{address:e.target.value,site_id:''})}/></label>
             <SavedAddress sites={sites} onChoose={site=>updateJob(j.id,{address:site.address||site.name,site_id:site.id})}/>
@@ -189,7 +192,11 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
               {submittedJobs.filter(job=>job.driver_employee_id===worker.id).length>1&&<div className="muted">Juhi tööaeg kehtib kogu päeva kohta.</div>}
             </div>}
             <label>Tööülesanne kasutajale<textarea rows={2} maxLength={2000} value={j.description} onChange={e=>updateJob(j.id,{description:e.target.value})}/></label>
-            <details open={!actual&&(!!focusJobId||(!savedPricing?.non_billable&&savedPricing?.agreed_total!=null))}>
+            </>}
+            {visible.pricing&&<>
+              {section==='pricing'?<div className="stack">
+                {actual?<CustomerPriceSummary job={{...j,actual_work_time:actual}}/>:j.customer_pricing.non_billable?<p>Tellijale 0 € · arvet ei esitata</p>:<CustomerPriceFields value={j.customer_pricing} start={j.planned_time} end={j.planned_end_time} note={j.manager_note} description={j.description} noteEditor={noteEditor} requests={extraRequests.filter(r=>r.job_id===j.id)} onChange={value=>updateJob(j.id,{customer_pricing:value})}/>}
+              </div>:<details open={!actual&&(!!focusJobId||(!savedPricing?.non_billable&&savedPricing?.agreed_total!=null))}>
               <summary>{title} · {total==null?'määramata':euros(total)}</summary>
               <div className="top-gap">
                 {actual?<CustomerPriceSummary job={{...j,actual_work_time:actual}}/>:
@@ -198,21 +205,25 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
                     note={j.manager_note} description={j.description} noteEditor={noteEditor} requests={extraRequests.filter(r=>r.job_id===j.id)}
                     onChange={value=>updateJob(j.id,{customer_pricing:value})}/>}
               </div>
-            </details>
-            <details><summary>Kontakt, maksja ja arve andmed</summary><div className="stack top-gap">
+            </details>}
+            <label>Objekti muud kulud kokku, € (materjal, sõit jm)<input type="number" min="0" max="999999.99" step="0.01" value={j.customer_pricing.other_cost_cents===undefined?'':j.customer_pricing.other_cost_cents/100} onChange={e=>updatePricing({other_cost_cents:e.target.value===''?undefined:Math.round(Number(e.target.value)*100)})}/></label>
+            <small>Sisesta muud kulud ainult siis, kui need on teada. Palgatunnid jäävad eraldi.</small>
+            </>}
+            {visible.contact&&<details open={section==='contact'}><summary>Kontakt, maksja ja arve andmed</summary><div className="stack top-gap">
               <label>Tellija telefon<input type="tel" maxLength={50} value={j.contact_phone} onChange={e=>updateJob(j.id,{contact_phone:e.target.value})}/></label>
+              <label>Tellija e-post fotodele<input type="email" maxLength={254} placeholder={contactEmailDefault||"tellija@ettevote.ee"} value={j.customer_pricing.contact_email??''} onChange={e=>updatePricing({contact_email:e.target.value.trim()})}/></label>
+              <small>Objekti kontakt; ei muuda automaatselt arve saajat ega kliendikaarti.</small>
               <label>Arve saaja / maksja<input maxLength={200} value={j.payer_name} onChange={e=>updateJob(j.id,{payer_name:e.target.value})}/></label>
               <label>Ostutellimuse nr / arve viide<input maxLength={150} value={j.customer_pricing.invoice_reference??''} onChange={e=>updatePricing({invoice_reference:e.target.value})}/></label>
               <label>Ostja nimi arvele<input maxLength={150} value={j.customer_pricing.invoice_buyer??''} onChange={e=>updatePricing({invoice_buyer:e.target.value})}/></label>
               <label>Arve koopia (soovi korral)<input type="email" maxLength={254} value={j.customer_pricing.invoice_cc??''} onChange={e=>updatePricing({invoice_cc:e.target.value})}/></label>
-              <label>Objekti muud kulud kokku, € (materjal, sõit jm)<input type="number" min="0" step="0.01" max="999999.99" value={j.customer_pricing.other_cost_cents===undefined?'':j.customer_pricing.other_cost_cents/100} onChange={e=>updatePricing({other_cost_cents:e.target.value===''?undefined:Math.round(Number(e.target.value)*100)})}/></label>
-              <small>Sisesta muud kulud ainult siis, kui need on teada. Palgatunnid jäävad eraldi.</small>{j.customer_pricing.non_billable&&noteEditor}
-            </div></details>
-            <details><summary>Takistus ja muud toimingud</summary><div className="stack top-gap">
+              {j.customer_pricing.non_billable&&noteEditor}
+            </div></details>}
+            {visible.work&&<details><summary>Takistus ja muud toimingud</summary><div className="stack top-gap">
               <label className="check-row"><input type="checkbox" checked={j.customer_pricing.non_billable===true} onChange={e=>updateJob(j.id,{customer_pricing:{...j.customer_pricing,non_billable:e.target.checked}})}/>Tööd teha ei saanud / takistus</label>
               {j.customer_pricing.non_billable&&<p>Tellijale 0 €. Sisesta juhi tegelik tööaeg ja kirjuta takistus tööülesande väljale.</p>}
               {savedIds.has(j.id)?<>{!waiting&&<><Link className="button secondary" href={`/manager/jobs/${j.id}/manage`}>Tõsta teisele päevale</Link><Link className="button secondary" href={`/manager/jobs/new?continue=${j.id}`}>+ Lisa järgmine päev</Link><small>Enne teisele lehele minekut salvesta muudatused.</small></>}</>:<button type="button" className="text-button" onClick={()=>setJobs(list=>list.filter(x=>x.id!==j.id))}>Eemalda objekt</button>}
-            </div></details>
+            </div></details>}
             {savedIds.has(j.id)&&j.id!==focusJobId&&<Link className="button danger-outline wide" href={`/manager/jobs/${j.id}/manage#delete-job`}>Kustuta töö</Link>}
           </div>
         </details>
@@ -235,8 +246,8 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
         {focusJobId&&!waitingJob&&<small><Link href={`/manager/time/days/${data.date}`}>Palgatunnid ja tööpäeva andmed</Link></small>}
         {running.length>0&&<p className="alert danger">Lõpeta esmalt käimasolevad tööajad palgaarvestuses.</p>}
         {(state.error||localError||pricingError||error)&&<p className="alert danger" role="alert">{state.error||localError||pricingError||error}</p>}
-        <div className="form-grid two"><button type="submit" name="saveMode" value="save" className="button secondary" disabled={pending||!!error||!!pricingError||!!running.length}>{pending?'Salvestan…':waiting?'Salvesta ootele':'Salvesta'}</button><button type="submit" name="saveMode" value="send" className="button primary" disabled={pending||!!error||!!pricingError||!!running.length||!submittedJobs.length}>{pending?'Palun oota…':'Salvesta ja saada'}</button></div>
-        <small className="muted">Saada valitud töö(de) määratud juhile e-kirjaga tööinfo. Tavaline salvestamine kirja ei saada.</small>
+        <div className={section&&section!=='all'?'stack':'form-grid two'}><button type="submit" name="saveMode" value="save" className={section&&section!=='all'?'button primary':'button secondary'} disabled={pending||!!error||!!pricingError||!!running.length}>{pending?'Salvestan…':waiting?'Salvesta ootele':'Salvesta'}</button>{(!section||section==='all'||section==='work')&&<button type="submit" name="saveMode" value="send" className="button primary" disabled={pending||!!error||!!pricingError||!!running.length||!submittedJobs.length}>{pending?'Palun oota…':'Salvesta ja saada'}</button>}</div>
+        {(!section||section==='all'||section==='work')&&<small className="muted">Saada valitud töö(de) määratud juhile e-kirjaga tööinfo. Tavaline salvestamine kirja ei saada.</small>}
         <Link href={focusJobId?`/manager/jobs/${focusJobId}`:"/manager"} className="button secondary wide">Tagasi</Link>
       </section>
     </fieldset>

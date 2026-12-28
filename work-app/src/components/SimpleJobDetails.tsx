@@ -5,8 +5,9 @@ import { formatPlannedSchedule } from '@/lib/jobs'
 import { jobPhoneHref } from '@/lib/job-contact'
 import { wazeUrl } from '@/lib/job-stops'
 
-export function SimpleJobDetails({ job }: { job: any }) {
+export function SimpleJobDetails({ job,contactOnly=false }: { job: any;contactOnly?:boolean }) {
   job=jobWithActualTime(job)
+  if(contactOnly)return <JobContactActions navigationUrl={job.address ? wazeUrl(job.address) : null} phoneUrl={jobPhoneHref(job)} />
   return <section className="detail-card stack">
     <div className="job-card-top"><h1>{job.object_name || job.customer?.name || 'Töö'}</h1><StatusBadge status={job.status} /></div>
     <strong>{formatPlannedSchedule(job.start_planned, job.planned_date, job.planned_time, job.planned_end_time)}</strong>

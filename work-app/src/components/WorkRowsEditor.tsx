@@ -1,6 +1,6 @@
 'use client'
 import {useState} from 'react'
-import {billingMode,editableWorkRows,extraTotal,baseTotal,rowAmount,rowsTotal,proposalRow,proposalDecision,type ExtraRequest,type BillingMode,type WorkRow} from '@/lib/object-workflow'
+import {billingMode,editableWorkRows,rowAmount,rowsTotal,proposalRow,type ExtraRequest,type BillingMode,type WorkRow} from '@/lib/object-workflow'
 import type {CustomerPricing} from '@/lib/customer-pricing'
 import {euros} from '@/lib/payroll'
 export function WorkRowsEditor({value,note,onChange,requests=[]}:{value:CustomerPricing;note:string;requests?:ExtraRequest[];onChange:(p:CustomerPricing)=>void}){
@@ -23,8 +23,6 @@ export function WorkRowsEditor({value,note,onChange,requests=[]}:{value:Customer
    {row.kind==='extra'&&!row.approved&&<><small>{row.declined?'Arvelt välja jäetud.':'Ei lisandu arvele enne kinnitamist.'}</small>{row.id.startsWith('proposal-')&&!row.declined&&<button type="button" className="text-button" onClick={()=>update(row.id,{declined:true,approved:false})}>Jäta arvelt välja</button>}</>}
   <button type="button" className="button secondary" onClick={()=>setExpanded(null)}>Valmis</button></div>}</div>)}
   <div className="action-grid two">{mode==='fixed'&&<button type="button" className="button secondary" onClick={()=>add('base')}>+ Lisa töörida</button>}<button type="button" className="button secondary" onClick={()=>add('extra')}>+ Lisa lisatöö</button></div>
-  {mode==='fixed'&&<div className="customer-charge-row"><span>Kokkulepitud tööd</span><strong>{euros(baseTotal({...value,work_rows:rows}))}</strong></div>}
-  <div className="customer-charge-row"><span>Kinnitatud lisatööd</span><strong>{euros(extraTotal({...value,work_rows:rows}))}</strong></div>
-  {mode==='fixed'&&<div className="customer-charge-row"><strong>Arvele kokku</strong><strong>{euros(rowsTotal(rows))}</strong></div>}
+
  </div>
 }

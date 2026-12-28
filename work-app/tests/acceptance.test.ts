@@ -38,7 +38,11 @@ test('only manager edits the compact work form; old driver edit and finish links
   assert.match(managerEdit, /requireUser\('manager'\)/)
   assert.match(managerEdit, /manager\/jobs\/\$\{id\}\?edit=1/)
   const detail=readFileSync(resolve(root,'src/app/manager/jobs/[id]/page.tsx'),'utf8')
-  assert.match(detail,/query.edit==='1'/)
+  assert.match(detail,/editSection\(query\.edit\)/)
+  assert.match(detail,/\?edit=pricing/)
+  assert.match(detail,/\?edit=work/)
+  assert.match(detail,/\?edit=contact/)
+  assert.match(detail,/ObjectFinancialCard/)
   assert.match(detail,/focusJobId=\{id\}/)
   assert.match(detail,/job\.actual_work_time/)
   for (const route of ['edit','finish']) {
