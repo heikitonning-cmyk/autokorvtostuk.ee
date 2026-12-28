@@ -5,7 +5,7 @@ import { billingMode,extraTotal,validateWorkflow,type BillingMode,type WorkRow }
 /** Customer charges, in cents/minutes. Independent of employees' wage entries. */
 export type CustomerPricing = {
   non_billable?:boolean
-  billing_mode?:BillingMode;work_rows?:WorkRow[];team_ids?:string[];appointment_confirmed?:boolean;other_cost_cents?:number;invoice_reference?:string;invoice_buyer?:string;invoice_cc?:string;contact_email?:string;estimate_minutes?:number|null
+  billing_mode?:BillingMode;work_rows?:WorkRow[];team_ids?:string[];appointment_confirmed?:boolean;other_cost_cents?:number;invoice_reference?:string;invoice_buyer?:string;invoice_cc?:string;contact_email?:string;estimate_minutes?:number|null;driver_travel_before_minutes?:number;driver_travel_after_minutes?:number
   version:1; lift_enabled:boolean; operator_work:boolean; helper_count:number
   lift_rate:number; driver_rate:number; operator_rate:number; helper_rate:number; minimum:number
   billed_minutes:number|null; operator_minutes:number|null; helper_minutes:number|null

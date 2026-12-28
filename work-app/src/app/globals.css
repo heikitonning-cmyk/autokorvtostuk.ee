@@ -202,3 +202,13 @@ a.metric-card:focus-visible,a.attention-card:focus-visible,a.capacity-chip:focus
 .hourly-visible{padding:10px 0;border-top:1px solid #d5e1d9;border-bottom:1px solid #d5e1d9}
 .hourly-visible h3{margin:0}
 .work-line-remove.button{min-height:36px;font-size:13px;padding:6px 12px;color:#b42318;border-color:#e3a8a2}
+/* Work-plan money: same card/order, sales and wages separately and always visible. */
+.workplan-price-row{gap:8px;align-items:flex-end}
+.workplan-sale{display:grid;justify-items:end;gap:2px;min-width:0}
+.workplan-sale strong{font-size:clamp(16px,4.4vw,20px);white-space:nowrap}
+.workplan-sale small{font-size:11px;color:#667085}
+.workplan-wage-row,.workplan-day-pay{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:13px;color:#475467}
+.workplan-wage-row{padding-top:6px;margin-top:6px;border-top:1px solid #eef0f3}
+.workplan-wage-row strong,.workplan-day-pay strong{color:#344054;text-align:right}
+.workplan-wage-row strong small{display:block;font-weight:400}
+.workplan-day-pay{flex-wrap:wrap}
