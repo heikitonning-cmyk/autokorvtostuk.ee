@@ -31,6 +31,7 @@ export function validateWorkflow(p:CustomerPricing){
   if(p.other_cost_cents!==undefined&&(!Number.isSafeInteger(p.other_cost_cents)||p.other_cost_cents<0||p.other_cost_cents>999999999))throw Error('Kontrolli objekti kulusid.')
   for(const [key,max] of [['invoice_reference',150],['invoice_buyer',150],['invoice_cc',254]] as const)if(p[key]!==undefined&&(typeof p[key]!=='string'||p[key]!.length>max))throw Error('Kontrolli arve andmeid.')
   if(p.invoice_cc&&!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(p.invoice_cc.trim()))throw Error('Kontrolli arve koopia e-posti.')
+  if(p.contact_email!==undefined&&(typeof p.contact_email!=='string'||p.contact_email.length>254||p.contact_email!==''&&!/^[A-Za-z0-9._%+!-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(p.contact_email)))throw Error('Kontrolli objekti kontakti e-posti.')
 }
 export function withWorkRows(p:CustomerPricing,mode:BillingMode,rows:WorkRow[]):CustomerPricing {
   validateRows(rows,mode)
@@ -71,7 +72,7 @@ export function jobCostSummary(income:number|null,wage:number|null,other:number|
  return {cost,remainder:cost==null||income==null?null:income-cost}
 }
 export function duplicatePricing(p:CustomerPricing):CustomerPricing{
- const clean={...p,appointment_confirmed:false,team_ids:[],invoice_reference:undefined,invoice_buyer:undefined,invoice_cc:undefined,other_cost_cents:undefined,billed_minutes:null,operator_minutes:null,helper_minutes:null,non_billable:false}
+ const clean={...p,appointment_confirmed:false,team_ids:[],invoice_reference:undefined,invoice_buyer:undefined,invoice_cc:undefined,contact_email:undefined,other_cost_cents:undefined,billed_minutes:null,operator_minutes:null,helper_minutes:null,non_billable:false}
  return p.work_rows===undefined?clean:withWorkRows(clean,billingMode(p),p.work_rows.filter(r=>r.kind==='base').map(r=>({...r})))
 }
 export type ExtraRequest={id:string;job_id:string;label:string;quantity:number;unit:string;created_at?:string}

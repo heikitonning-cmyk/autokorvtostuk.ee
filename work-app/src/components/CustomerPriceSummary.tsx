@@ -1,16 +1,11 @@
 import { customerPrice, type CustomerPricing } from '@/lib/customer-pricing'
 import { euros, hours } from '@/lib/payroll'
-import { billingMode,editableWorkRows,billableRows,rowAmount,baseTotal,extraTotal } from '@/lib/object-workflow'
+import { billingMode,editableWorkRows,rowAmount } from '@/lib/object-workflow'
+import {hourlyPriceLines} from '@/lib/object-card'
 
 export function HourlyPriceRows({pricing:p,result}:{pricing:CustomerPricing;result:ReturnType<typeof customerPrice>}) {
-  const rows:[string,number][]=[
-    [p.driver_rate===0?'Tõstuk koos juhiga':'Tõstuk',result.lift],
-    ['Juht',result.driver],['Juht teeb töö',result.operator],[`Abilised (${p.helper_count})`,result.helper],
-    ['Sõit',result.drive],[`Transport (${p.km} km)`,result.distance],['Hinnakorrektsioon',p.adjustment],
-    ['Miinimumtasu täitmine',result.calculated===null?0:result.minimumTopUp],...billableRows((p.work_rows??[]).filter(r=>r.kind==='extra')).map(r=>[r.label,rowAmount(r)] as [string,number])
-  ]
-  return <>{rows.filter(([,n])=>n!==0).map(([label,n])=><div className="customer-charge-row" key={label}>
-    <span>{label}</span><strong>{euros(n)}</strong>
+  return <>{hourlyPriceLines(p,result).map(({label,amount},i)=><div className="customer-charge-row" key={i}>
+    <span>{label}</span><strong>{euros(amount)}</strong>
   </div>)}</>
 }
 
@@ -28,7 +23,6 @@ export function CustomerPriceSummary({job,invoice}:{job:any;invoice?:{status:str
   if(billingMode(p)==='fixed') return <section className="detail-card stack">
     <div className="day-team-heading"><h2>Kokkuleppehind</h2><strong>{euros(p.agreed_total??0)}</strong></div>
     {editableWorkRows(p,job.manager_notes?.content??'').map(row=><div className="customer-charge-row" key={row.id}><span>{row.label}{row.kind==='extra'&&!row.approved?' · kinnitamata':''}</span><strong>{euros(rowAmount(row))}</strong></div>)}
-    <div className="customer-charge-row"><span>Kokkulepitud tööd</span><strong>{euros(baseTotal(p))}</strong></div><div className="customer-charge-row"><span>Kinnitatud lisatööd</span><strong>{euros(extraTotal(p))}</strong></div>
   </section>
   const result=customerPrice(p,job.planned_time??'',job.planned_end_time??'')
   return <section className="detail-card stack">
