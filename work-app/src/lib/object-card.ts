@@ -3,12 +3,13 @@ import {billingMode,billableRows,editableWorkRows,rowAmount} from './object-work
 import {euros} from './payroll.ts'
 import type {ActualWorkTime} from './actual-work-time.ts'
 
-export type ObjectEditSection='all'|'work'|'pricing'|'contact'
+export type ObjectEditSection='all'|'work'|'pricing'|'contact'|'times'
 export function editSection(query:unknown):ObjectEditSection|null {
   if(query==='1')return 'all'
-  return query==='work'||query==='pricing'||query==='contact'?query:null
+  return query==='work'||query==='pricing'||query==='contact'||query==='times'?query:null
 }
 export function editSectionVisibility(section:ObjectEditSection|null|undefined) {
+  if(section==='times')return {work:false,pricing:false,contact:false}
   return {work:!section||section==='all'||section==='work',pricing:!section||section==='all'||section==='pricing',contact:!section||section==='all'||section==='contact'}
 }
 type PriceLine={label:string;amount:number}

@@ -50,7 +50,7 @@ export function CustomerPriceFields({value:p,start,end,onChange,note,description
       <div className="form-grid two"><MinutesInput label="Juhi tehtava töö aeg, min" optional value={p.operator_minutes} onChange={v=>change({operator_minutes:v})}/><MinutesInput label="Iga abilise tööaeg, min" optional value={p.helper_minutes} onChange={v=>change({helper_minutes:v})}/></div>
       <small className="muted">Siinsed hinnad kehtivad ainult sellele objektile. <Link href="/manager/settings" target="_blank">Ava üldhinnad</Link></small>
     </div></details>
-    <details><summary>Sõit ja hinnakorrektsioon</summary><div className="form-grid two top-gap"><MinutesInput label="Sõiduaeg, min" value={p.drive_minutes} onChange={v=>change({drive_minutes:v as number})}/><MoneyInput label="Sõit, €/h" value={p.drive_rate} onChange={v=>change({drive_rate:v as number})}/><MoneyInput signed label="Lisatasu / soodustus, €" value={p.adjustment} onChange={v=>change({adjustment:v as number})}/></div></details>
+    <details><summary>Sõit ja hinnakorrektsioon</summary><div className="form-grid two top-gap"><MinutesInput label="Sõiduaeg, min" value={p.drive_minutes} onChange={v=>change((v as number)>0?{drive_minutes:v as number,km:0}:{drive_minutes:v as number})}/><MoneyInput label="Sõit, €/h" value={p.drive_rate} onChange={v=>change({drive_rate:v as number})}/><MoneyInput signed label="Lisatasu / soodustus, €" value={p.adjustment} onChange={v=>change({adjustment:v as number})}/></div></details>
   </div>
   return <section className="customer-price stack" aria-label="Objekti hind tellijale">
     <div className="day-team-heading">

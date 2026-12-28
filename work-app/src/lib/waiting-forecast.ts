@@ -23,6 +23,19 @@ export function crewForecast(job:any,employees:RateEmployee[],settings:PriceSett
  const wage=rates.reduce<number>((sum,r)=>sum+wageCents(work,r!),base?.wage??0)
  return {income,wage,crew:others.length+(job.driver_employee_id?1:0),...(base?.wageWorkOnly?{wageWorkOnly:true}:{}),wageMinutes:work}
 }
+/** Ühe töölise hinnanguline tasu kuupäevata tööst: juhina koos sõiduga, meeskonnaliikmena töö kestuse järgi. Ainult kuvamiseks. */
+export function employeeUndatedWage(job:any,employee:RateEmployee,settings:PriceSettings):{cents:number;minutes:number;partial:boolean}|null {
+ if(job.planned_date||job.actual_work_time||job.status==='tuhistatud')return null
+ const rate={hourly_rate_cents:payrollRateForDate(employee,tallinnDate())}
+ if(job.driver_employee_id===employee.id){
+  const f=waitingJobForecast(job,rate,settings)
+  return f?.wage!=null?{cents:f.wage,minutes:f.wageMinutes??0,partial:!!f.wageWorkOnly}:null
+ }
+ const pricing=initialCustomerPricing(job,settings)
+ if(!(pricing.team_ids??[]).includes(employee.id))return null
+ const work=appointmentMinutes(job.planned_time??'',job.planned_end_time??'')??estimateDuration(pricing,job.description)
+ return work===null?null:{cents:wageCents(work,rate.hourly_rate_cents),minutes:work,partial:false}
+}
 export function waitingJobForecast(job:any,employee:{hourly_rate_cents:number}|undefined,settings:PriceSettings):WaitingForecast|undefined {
  if(job.planned_date||job.actual_work_time)return undefined
  const p=job.driver_time_plan

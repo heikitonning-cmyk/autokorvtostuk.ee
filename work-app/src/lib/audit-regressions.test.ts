@@ -47,3 +47,28 @@ test('kodulehe hinnakiri: uuel tõstukitööl on Tallinna 1 h sõit',()=>{
  assert.equal(transportNotice(job,{transport:'city',km:0}),'')
  assert.equal(deliverySnapshot(job,S,{...sheetDefaults(job),withoutSignature:true}).total,13500)
 })
+test('kiire aegade muutmine: "times" avab ainult ajad',async()=>{
+ const {editSection,editSectionVisibility}=await import('./object-card.ts')
+ assert.equal(editSection('times'),'times')
+ assert.deepEqual(editSectionVisibility('times'),{work:false,pricing:false,contact:false})
+})
+test('töölise kuupäevata tööde palgahinnang: juht sõiduga, meeskond töö ajaga',async()=>{
+ const {employeeUndatedWage}=await import('./waiting-forecast.ts')
+ const sten={id:'s',hourly_rate_cents:1300}
+ const horizon={id:'h',planned_date:null,status:'kinnitatud',driver_employee_id:'s',description:'Eeldatav tööaeg 6 tundi.',customer_pricing:P({driver_travel_before_minutes:60,driver_travel_after_minutes:60})}
+ assert.deepEqual(employeeUndatedWage(horizon,sten,S),{cents:10400,minutes:480,partial:false})
+ const team={id:'t',planned_date:null,status:'kinnitatud',driver_employee_id:null,customer_pricing:P({lift_enabled:false,estimate_minutes:300,team_ids:['s']})}
+ assert.deepEqual(employeeUndatedWage(team,sten,S),{cents:6500,minutes:300,partial:false})
+ assert.equal(employeeUndatedWage({...team,planned_date:'2031-01-01'},sten,S),null)
+ assert.equal(employeeUndatedWage({...team,customer_pricing:P({team_ids:[]})},sten,S),null)
+})
+test('transport: kilomeetrid asendavad Tallinna sõiduaja, mitte ei lisandu',async()=>{
+ const {customerPrice}=await import('./customer-pricing.ts')
+ const {calculatePrice}=await import('./pricing.ts')
+ const both=customerPrice(P({drive_minutes:60,km:40}),'09:00','12:00'),km=customerPrice(P({drive_minutes:0,km:40}),'09:00','12:00')
+ assert.equal(both.drive,0);assert.equal(both.total,km.total)
+ assert.ok(customerPrice(P({drive_minutes:60,km:0}),'09:00','12:00').drive>0)
+ const s={hourlyRate:45,minimumOrder:90,driveHourlyRate:45,kmRate:1,helperHourlyRate:35,operatorWorkHourlyRate:15} as any
+ const legacy=calculatePrice({liftHours:3,driveHours:1,km:40,helperHours:0,adjustment:0,operatorDoesWork:false},s)
+ assert.equal(legacy.drive,0);assert.equal(legacy.total,135+40)
+})

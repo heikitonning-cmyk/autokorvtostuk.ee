@@ -6,11 +6,12 @@ import { dateLabel, type DayEntry, type DayJob } from '@/lib/work-days'
 import type { PayrollPayment } from '@/lib/payroll-payments'
 import { payrollPeriod, payrollStatement } from '@/lib/payroll-period'
 
-export function WorkerStatement({initial,entries,payments,jobs,sites,today,children}:{
+export function WorkerStatement({initial,entries,payments,jobs,sites,today,children,undated=[]}:{
   initial:ReturnType<typeof payrollPeriod>
   entries:DayEntry[]
   payments:PayrollPayment[]
   jobs:Pick<DayJob,'id'|'address'|'work_day_id'|'planned_time'|'planned_end_time'>[]
+  undated?:{id:string;address:string;cents:number;minutes:number;partial:boolean}[]
   sites:Pick<PayrollSite,'id'|'name'>[]
   today:string
   children:ReactNode
@@ -46,6 +47,11 @@ export function WorkerStatement({initial,entries,payments,jobs,sites,today,child
         </div>
         <div className="muted">Lõppjääk = algjääk + perioodi tasu − perioodi maksed.</div>
         {planned.minutes>0&&<div className="muted">Sellest plaanitud · {hours(planned.minutes)} · {euros(planned.cents)}.</div>}
+        {undated.length>0&&!period.to&&<div className="payroll-undated stack">
+          <strong>Kuupäevata tööd (hinnang, palgaarvestusse veel ei lähe)</strong>
+          {undated.map(u=><Link key={u.id} href={`/manager/jobs/${u.id}`} className="customer-charge-row"><span>{u.address} · {hours(u.minutes)}{u.partial?' · sõiduaeg täpsustamata':''}</span><strong>{euros(u.cents)}</strong></Link>)}
+          <div className="customer-charge-row"><span>Prognoos koos kuupäevata töödega</span><strong>{euros(closing+undated.reduce((n,u)=>n+u.cents,0))}</strong></div>
+        </div>}
         {!!selected.running&&<p className="muted">Lõpetamata ajakirjeid: {selected.running}. Nende tunnid ja tasu lisanduvad pärast lõpetamist.</p>}
       </>}
     </section>

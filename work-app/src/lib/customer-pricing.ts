@@ -68,7 +68,8 @@ export function customerPrice(p:CustomerPricing,start:string,end:string) {
   const lift=p.lift_enabled?amount(minutes,p.lift_rate):0,driver=amount(minutes,p.driver_rate)
   const operator=p.operator_work?amount(p.operator_minutes??minutes,p.operator_rate):0
   const helper=amount(p.helper_minutes??minutes,p.helper_rate,p.helper_count)
-  const drive=amount(p.drive_minutes,p.drive_rate),distance=Math.round(Math.round(p.km*100)*p.km_rate/100)
+  // Üks edasi-tagasi sõit: kilomeetrid asendavad Tallinna sõiduaja.
+  const drive=p.km>0?0:amount(p.drive_minutes,p.drive_rate),distance=Math.round(Math.round(p.km*100)*p.km_rate/100)
   const base=lift+driver+operator+helper+drive+distance+p.adjustment
   const minimumTopUp=Math.max(0,p.minimum-base)
   const calculated=minutes===null?null:Math.max(p.minimum,base)+(billingMode(p)==='hourly'?extraTotal(p):0)
