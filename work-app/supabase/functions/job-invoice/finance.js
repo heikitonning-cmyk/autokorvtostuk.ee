@@ -1,4 +1,4 @@
-import {analyze,fromJob,draft,kinds,sections,checklist,iso,okDate,cents} from "./ledger.js";
+import {analyze,fromJob,invoiceInfoForJob,draft,kinds,sections,checklist,iso,okDate,cents} from "./ledger.js";
 const uid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const id=v=>/^[1-9]\d{0,8}$/.test(String(v));
 const fail=t=>{throw new FinanceError(t)};
@@ -55,6 +55,7 @@ export function clean(kind,src) {
    return v.trim();
  };
  for(const k of Object.keys(b))if(typeof b[k]==="string")b[k]=str(src[k]??"",["note","allocation","activity"].includes(k)?5000:300);
+ if(kind==='sale'&&src.invoice_info!==undefined)b.invoice_info=str(src.invoice_info,4000);
  if(!okDate(b.date))fail("Kontrolli kuupäeva.");
  if(b.lines){
    if(!Array.isArray(src.lines)||!src.lines.length||src.lines.length>80)fail("Lisa 1–80 rida.");
@@ -142,7 +143,7 @@ export function payload(d){
  if(term>9999)fail("Maksetähtaeg on liiga pikk.");
  return {clients_id:+b.client,client_name:b.party,create_date:b.date,journal_date:b.date,term_days:term,cl_currencies_id:"EUR",
    ...(sale?{sale_invoice_type:"INVOICE",cl_templates_id:+b.template,cl_countries_id:"EST",number_suffix:b.number,show_client_balance:false}:{number:b.number,vat_price:a.tax/100}),
-   ...(sale?{}:{gross_price:a.total/100}),notes:b.note,items:b.lines.map((l,i)=>{
+   ...(sale?{}:{gross_price:a.total/100}),...(sale&&b.invoice_info?{invoice_info:b.invoice_info}:{}),notes:b.note,items:b.lines.map((l,i)=>{
      const amount=cents(l.qty,3)/1000;
      const row={custom_title:l.label,unit:l.unit,amount};
      if(!sale)return {...row,total_net_price:a.lines[i].net/100,cl_purchase_articles_id:+l.product,vat_rate_dropdown:l.vat};
@@ -167,7 +168,7 @@ function identityMatches(inv,body,remoteId){
  const l=inv?.items?.[0],expected=body.items[0];
  return inv?.id===remoteId&&inv.clients_id===body.clients_id&&inv.cl_currencies_id==="EUR"&&
    inv.number===body.number_prefix+body.number_suffix&&inv.create_date===body.create_date&&
-   inv.term_days===body.term_days&&Array.isArray(inv.items)&&inv.items.length===1&&
+   inv.term_days===body.term_days&&(!body.invoice_info||inv.invoice_info===body.invoice_info)&&Array.isArray(inv.items)&&inv.items.length===1&&
    l.products_id===expected.products_id&&l.custom_title===expected.custom_title&&
    cents(l.amount,3)===1000&&l.unit===expected.unit&&cents(l.vat_rate)===0&&
    (l.discount_amount==null||cents(l.discount_amount)===0)&&
@@ -186,6 +187,7 @@ export function signed(f,d){
  if(!hasInvoiceSource(f)||!f.sheet_id||!f.sheet||!f.customer||f.status!=="draft"||f.delivery||f.total<=0||f.amount_cents!==f.total)
   fail("Kontrolli saatelehte, lõpetatud töö summat ja arve olekut. Uuesti saatmine on blokeeritud.");
  if(!["email","einvoice"].includes(f.method))fail("Saatelehel puudub saatmisviis. Arvelda käsitsi.");
+ if(f.invoice_cc)fail("Arvele on määratud koopia saaja. E-arveldaja API ei võimalda eraldi CC aadressi; saatmine on peatatud, et arve ei läheks puudulike saajatega.");
  const email=f.method==="email";
  if(email&&!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(f.email||""))fail("Arve saaja e-post puudub.");
  if((!email||f.code)&&!/^\d{8}$/.test(f.code||""))fail("Kontrolli registrikoodi.");
@@ -437,7 +439,7 @@ export async function finance(input,{env,rpc,actor,transport=connect}) {
  if(op==="fin_preview"){
    const holder=await db("prepare",{id:d.id,rev:d.rev});
    return {approval:{newClient:!b.client,code:f.code,id:d.id,rev:d.rev,token:holder.challenge,version:f.version,sheet_id:f.sheet_id,number:b.number,party:b.party,withoutSignature:f.without_signature===true,
-     date:b.date,due:b.due,total:a.total,vat:a.tax,destination:channel.send_email?f.email:"E-arve · "+f.code,description:b.lines[0].label,notes:b.note}};
+     date:b.date,due:b.due,total:a.total,vat:a.tax,destination:channel.send_email?f.email:"E-arve · "+f.code,description:b.lines[0].label,notes:b.note,...(b.invoice_info?{invoice_info:b.invoice_info}:{})}};
  }
  if(b.client){
    const client=await transport(cfg,"clients/"+b.client);

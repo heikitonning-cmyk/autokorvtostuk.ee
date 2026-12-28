@@ -36,7 +36,11 @@ test('new work opens the shared paid day with independent object appointments', 
 test('only manager edits the compact work form; old driver edit and finish links redirect', () => {
   const managerEdit = readFileSync(resolve(root, 'src/app/manager/jobs/[id]/edit/page.tsx'), 'utf8')
   assert.match(managerEdit, /requireUser\('manager'\)/)
-  assert.match(managerEdit, /manager\/time\/days/)
+  assert.match(managerEdit, /manager\/jobs\/\$\{id\}\?edit=1/)
+  const detail=readFileSync(resolve(root,'src/app/manager/jobs/[id]/page.tsx'),'utf8')
+  assert.match(detail,/query.edit==='1'/)
+  assert.match(detail,/focusJobId=\{id\}/)
+  assert.match(detail,/job\.actual_work_time/)
   for (const route of ['edit','finish']) {
     const page = readFileSync(resolve(root, `src/app/operator/jobs/[id]/${route}/page.tsx`), 'utf8')
     assert.match(page, /redirect/)

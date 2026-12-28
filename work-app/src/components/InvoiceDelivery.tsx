@@ -8,10 +8,10 @@ import { canPrepareInvoiceAssistant, shouldPollInvoiceAssistant } from '@/lib/in
 import { InvoiceAssistantStatus } from './InvoiceAssistantStatus'
 import { InvoiceDeliveryStatus } from './InvoiceDeliveryStatus'
 
-type Approval={id:string;rev:number;token:string;sheet_id:string;version:number;number:string;date:string;due:string;party:string;total:number;description:string;newClient?:boolean;code?:string;notes?:string;vat:number;destination:string;withoutSignature?:boolean}
+type Approval={id:string;rev:number;token:string;sheet_id:string;version:number;number:string;date:string;due:string;party:string;total:number;description:string;newClient?:boolean;code?:string;notes?:string;invoice_info?:string;vat:number;destination:string;withoutSignature?:boolean}
 const amount=(v:number)=>(v/100).toLocaleString('et-EE',{style:'currency',currency:'EUR'})
 
-export function InvoiceDelivery({jobId,manager,input,initialCode,initialReceipt}:{initialCode?:string|null;initialReceipt?:InvoiceDeliveryReceipt|null;jobId:string;manager:boolean;input:SheetInput;total:number}) {
+export function InvoiceDelivery({jobId,manager,input,initialCode,initialReceipt,requirements}:{requirements?:{invoice_reference?:string;invoice_buyer?:string;invoice_cc?:string};initialCode?:string|null;initialReceipt?:InvoiceDeliveryReceipt|null;jobId:string;manager:boolean;input:SheetInput;total:number}) {
  const router=useRouter()
  const unsignedNotice='Saateleht on ilma tellija allkirjata. Arve saatmise kinnitab juhataja.'
  const [receipt,setReceipt]=useState<InvoiceDeliveryReceipt|null>(initialReceipt??null)
@@ -103,6 +103,7 @@ export function InvoiceDelivery({jobId,manager,input,initialCode,initialReceipt}
 
  async function perform(confirm:boolean){
    if(latch.current||!statusReady||!canPrepareInvoiceAssistant(task,receipt)||(confirm&&!preview))return
+   if(requirements?.invoice_cc){setMessage('Arve koopia nõue vajab eraldi kinnitatud saatmisviisi.');return}
    if(!confirm){
      if(method==='email'&&(!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email.trim())||email.trim().length>100)){
        setMessage(email.trim()?'Kontrolli arve saaja e-posti aadressi.':'Sisesta arve saaja e-post.')
@@ -166,6 +167,7 @@ export function InvoiceDelivery({jobId,manager,input,initialCode,initialReceipt}
      <small>Eelvaade kehtib 3 minutit.</small>
      <div><strong>{preview.party}</strong> {preview.code}<br/>{preview.destination}</div>
      <div>{preview.description}<br/>Arve kuupäev {preview.date.split('-').reverse().join('.')}<br/>Tähtaeg {preview.due.split('-').reverse().join('.')} · KM {amount(preview.vat)}</div>
+     {preview.invoice_info&&<div style={{whiteSpace:'pre-line'}}><strong>Arvel kuvatav info</strong><br/>{preview.invoice_info}</div>}
      {preview.notes&&<div><small>{preview.notes.replace(/(\d{4})-(\d{2})-(\d{2})$/, '$3.$2.$1')}</small></div>}
      <p>{preview.newClient?'Kinnitamisel lisab e-arveldaja ettevõtte uue kliendina, koostab arve ja saadab selle näidatud saajale.':'Kinnitamisel koostab e-arveldaja arve ja saadab selle näidatud saajale.'}</p>
      <div className="action-grid two">
@@ -181,9 +183,11 @@ export function InvoiceDelivery({jobId,manager,input,initialCode,initialReceipt}
      <label style={{minWidth:0}}>Registrikood<input style={{minWidth:0}} ref={codeField} inputMode="numeric" maxLength={8} placeholder={method==='email'?'Uuel kliendil':'8 numbrit'} disabled={busy||!!input.registryCode} value={code} onChange={event=>{setCode(event.target.value);setMessage('')}}/></label>
    </div>
    {method==='email'&&<label>Arve saaja e-post<input ref={emailField} type="email" autoCapitalize="none" disabled={busy} value={email} onChange={event=>{setEmail(event.target.value);setMessage('')}}/></label>}
+   {(requirements?.invoice_reference||requirements?.invoice_buyer)&&<div className="stack"><small>Arvele lisatav info</small>{requirements.invoice_reference&&<p>Tellimus: {requirements.invoice_reference}</p>}{requirements.invoice_buyer&&<p>Ostja: {requirements.invoice_buyer}</p>}</div>}
+   {requirements?.invoice_cc&&<p role="alert" className="alert">Arve koopia saaja: {requirements.invoice_cc}. E-arveldaja API ei toeta eraldi CC aadressi. Automaatne saatmine on peatatud, et vajalik saaja ei jääks välja.</p>}
    {message&&<p className="alert danger" role="alert">{message}</p>}
    <small className="muted">Enne saatmist avaneb arve eelvaade.</small>
-   <button className="button primary wide" type="button" disabled={busy} onClick={()=>perform(false)}>{busy?(preview?'Saadan…':'Kontrollin…'):'Saada arve'}</button>
+   <button className="button primary wide" type="button" disabled={busy||!!requirements?.invoice_cc} onClick={()=>perform(false)}>{busy?(preview?'Saadan…':'Kontrollin…'):'Saada arve'}</button>
  </div>
 }
 

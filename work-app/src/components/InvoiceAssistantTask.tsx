@@ -88,7 +88,7 @@ export function InvoiceAssistantTask({taskId}:{taskId:string}) {
         <div><dt>Arve saaja</dt><dd>{preview.party}</dd></div>
         {preview.code&&<div><dt>Registrikood</dt><dd>{preview.code}</dd></div>}
         <div><dt>Saateleht</dt><dd>{preview.sheet_number}</dd></div>
-        <div><dt>Arverida</dt><dd>{preview.description}</dd></div>
+        <div><dt>Arverida</dt><dd>{preview.description}</dd></div>{preview.invoice_info&&<div><dt>Arve lisainfo</dt><dd style={{whiteSpace:'pre-line'}}>{preview.invoice_info}</dd></div>}
         <div><dt>Arve kuupäev</dt><dd>{invoiceDate(preview.date)}</dd></div>
         <div><dt>Maksetähtaeg</dt><dd>{invoiceDate(preview.due)}</dd></div>
         <div><dt>Saatmisviis</dt><dd>{preview.method==='email'?'E-post (PDF)':'E-arve'}</dd></div>

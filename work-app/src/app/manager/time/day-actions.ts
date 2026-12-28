@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { requireUser } from '@/lib/session'
 import { createClient } from '@/lib/supabase/server'
+import { customerPrice } from '@/lib/customer-pricing'
 import { validDate, type ActionState } from '@/lib/payroll'
 
 export async function saveWorkDay(_previous:ActionState,form:FormData):Promise<ActionState> {
@@ -15,6 +16,8 @@ export async function saveWorkDay(_previous:ActionState,form:FormData):Promise<A
   
   try {
     const payload=JSON.parse(String(form.get('payload')??''))
+    if(!Array.isArray(payload.jobs)||payload.jobs.length>100)return {error:'Kontrolli objekte.'}
+    try{for(const job of payload.jobs)customerPrice(job.customer_pricing,job.planned_time??'',job.planned_end_time??'')}catch(e){return {error:e instanceof Error?e.message:'Kontrolli objekti hinda.'}}
     if(!payload.waiting && !validDate(targetDate)) return {error:'Vali kuupäev või märgi Tulevikus / kuupäev määramata.'}
     if(typeof payload.returnJobId==='string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(payload.returnJobId) && payload.jobs.some((j:{id:string})=>j.id===payload.returnJobId)) returnJobId=payload.returnJobId
     const db=await createClient()
