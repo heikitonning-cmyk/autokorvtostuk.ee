@@ -7,7 +7,7 @@ import type { DayJob } from '@/lib/work-days'
 import { driverDayFromJobs, unusedJobDraft } from '@/lib/driver-travel'
 import { payrollRateForDate } from '@/lib/payroll-rates'
 import type { PriceSettings } from '@/lib/domain'
-import {editSectionVisibility,type ObjectEditSection} from '@/lib/object-card'
+import {editSectionVisibility,planningPrice,type ObjectEditSection} from '@/lib/object-card'
 import { CustomerPriceSummary } from '@/components/CustomerPriceSummary'
 import { CustomerPriceFields } from '@/components/CustomerPriceFields'
 import { billingMode, continuationPricing, duplicatePricing, editableWorkRows, withWorkRows, jobCrew, priceTemplate, type JobTemplate,type ExtraRequest } from '@/lib/object-workflow'
@@ -164,7 +164,7 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
         const noteEditor=<label>Juhi märkused · kasutaja ei näe<textarea rows={3} maxLength={10000} value={j.manager_note} onChange={e=>updateJob(j.id,{manager_note:e.target.value})}/></label>
         let total:number|null=null
         if(actual)total=actual.totalCents??null
-        else try {total=customerPrice(j.customer_pricing,j.planned_time,j.planned_end_time).total} catch {}
+        else try {total=planningPrice(j.customer_pricing,j.planned_time,j.planned_end_time,j.description).price.total} catch {}
         return <details className="form-card stack" key={j.id} id={`job-${j.id}`} open={j.id===focusJobId||!!waitingJob||jobs.length===1||!savedIds.has(j.id)}>
           <summary>{j.address||'Uus objekt'}</summary>
           <div className="stack top-gap">

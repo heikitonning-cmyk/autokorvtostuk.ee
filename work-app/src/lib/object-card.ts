@@ -1,5 +1,6 @@
 import {customerPrice,type CustomerPricing} from './customer-pricing.ts'
 import {billingMode,billableRows,editableWorkRows,rowAmount} from './object-workflow.ts'
+import {euros} from './payroll.ts'
 import type {ActualWorkTime} from './actual-work-time.ts'
 
 export type ObjectEditSection='all'|'work'|'pricing'|'contact'
@@ -11,13 +12,33 @@ export function editSectionVisibility(section:ObjectEditSection|null|undefined) 
   return {work:!section||section==='all'||section==='work',pricing:!section||section==='all'||section==='pricing',contact:!section||section==='all'||section==='contact'}
 }
 type PriceLine={label:string;amount:number}
-type PriceJob={customer_pricing?:CustomerPricing|null;estimated_total?:number|string|null;planned_time?:string|null;planned_end_time?:string|null;manager_notes?:{content?:string}|null;actual_work_time?:ActualWorkTime|null}
-type PriceView={title:string;total:number|null;rows:PriceLine[];pending:PriceLine[];secondaryTotal:number|null}
+type PriceJob={description?:string|null;customer_pricing?:CustomerPricing|null;estimated_total?:number|string|null;planned_time?:string|null;planned_end_time?:string|null;manager_notes?:{content?:string}|null;actual_work_time?:ActualWorkTime|null}
+type PriceView={title:string;total:number|null;rows:PriceLine[];pending:PriceLine[];secondaryTotal:number|null;estimateMinutes?:number;unitHourlyRate?:number}
+/** Planning estimate only. A written, explicit duration is a read-only legacy fallback.
+ *  Never populate billed_minutes or signed time from this value. */
+export function estimateDuration(p:CustomerPricing,description?:string|null):number|null {
+  if(p.estimate_minutes!==undefined)return p.estimate_minutes
+  const matches=[...(description??'').matchAll(/(?:^|[.\n]\s*)Eeldatav tööaeg\s*:?\s*(\d+(?:[.,]\d+)?)\s*(?:tundi|h)\s*(?=\.|\n|$)/gi)]
+  if(matches.length!==1)return null
+  const minutes=Math.round(Number(matches[0][1].replace(',','.'))*60)
+  return Number.isInteger(minutes)&&minutes>=1&&minutes<=1440?minutes:null
+}
+export function unitHourlyRate(p:CustomerPricing){
+  return (p.lift_enabled?p.lift_rate:0)+p.driver_rate+(p.operator_work?p.operator_rate:0)+p.helper_rate*p.helper_count
+}
+export function planningPrice(p:CustomerPricing,start:string,end:string,description?:string|null) {
+  const price=customerPrice(p,start,end),estimateMinutes=estimateDuration(p,description)
+  // Dates or an explicitly billed duration take precedence; the estimate does not persist in billable minutes.
+  if(!p.non_billable&&billingMode(p)==='hourly'&&price.minutes===null&&estimateMinutes!==null){
+    return {price:customerPrice({...p,billed_minutes:estimateMinutes},start,end),estimated:true,estimateMinutes}
+  }
+  return {price,estimated:false,estimateMinutes}
+}
 export function hourlyPriceLines(p:CustomerPricing,result:ReturnType<typeof customerPrice>):PriceLine[] {
   return [
-    {label:p.driver_rate===0?'Tõstuk koos juhiga':'Tõstuk',amount:result.lift},
+    {label:`${p.driver_rate===0?'Tõstuk koos juhiga':'Tõstuk'} · ${euros(p.lift_rate)}/h`,amount:result.lift},
     {label:'Juht',amount:result.driver},{label:'Juht teeb töö',amount:result.operator},{label:`Abilised (${p.helper_count})`,amount:result.helper},
-    {label:'Sõit',amount:result.drive},{label:`Transport (${p.km} km)`,amount:result.distance},
+    {label:'Sõit',amount:result.drive},{label:`Transport (${p.km} km × ${euros(p.km_rate)}/km)`,amount:result.distance},
     {label:'Hinnakorrektsioon',amount:p.adjustment},{label:'Miinimumtasu täitmine',amount:result.calculated===null?0:result.minimumTopUp},
     ...billableRows((p.work_rows??[]).filter(r=>r.kind==='extra')).map(r=>({label:r.label,amount:rowAmount(r)})),
   ].filter(r=>r.amount!==0)
@@ -35,8 +56,10 @@ export function objectPriceView(job:PriceJob,invoice?:{status:string;amount_cent
       view.title='Kokkuleppehind';view.total=p.agreed_total
       view.rows=billableRows(rows).map(r=>({label:r.label,amount:rowAmount(r)}))
     }else{
-      const result=customerPrice(p,job.planned_time??'',job.planned_end_time??'')
-      view.total=result.total;view.rows=hourlyPriceLines(p,result)
+      const plan=planningPrice(p,job.planned_time??'',job.planned_end_time??'',job.description)
+      view.total=plan.price.total;view.rows=hourlyPriceLines(p,plan.price)
+      if(plan.estimated){view.title='Eeldatav hind';view.estimateMinutes=plan.estimateMinutes??undefined}
+      else if(view.total===null)view.unitHourlyRate=unitHourlyRate(p)
     }
   }else if(job.estimated_total!=null){
     const n=Number(job.estimated_total);view.total=Number.isFinite(n)?Math.round(n*100):null

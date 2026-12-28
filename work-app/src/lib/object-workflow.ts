@@ -28,6 +28,7 @@ export function validateWorkflow(p:CustomerPricing){
   if(p.billing_mode==='fixed'&&p.agreed_total===null)throw Error('Sisesta kokkuleppehind või töörida.')
   if(p.team_ids!==undefined&&(!Array.isArray(p.team_ids)||p.team_ids.length>50||new Set(p.team_ids).size!==p.team_ids.length||p.team_ids.some(id=>typeof id!=='string'||!/^([0-9a-f]{8}-){1}[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))))throw Error('Kontrolli töö meeskonda.')
   if(p.appointment_confirmed!==undefined&&typeof p.appointment_confirmed!=='boolean')throw Error('Kontrolli tööaja kinnitust.')
+  if(p.estimate_minutes!==undefined&&p.estimate_minutes!==null&&(!Number.isInteger(p.estimate_minutes)||p.estimate_minutes<1||p.estimate_minutes>1440))throw Error('Eeldatav kestus peab olema 1–1440 minutit.')
   if(p.other_cost_cents!==undefined&&(!Number.isSafeInteger(p.other_cost_cents)||p.other_cost_cents<0||p.other_cost_cents>999999999))throw Error('Kontrolli objekti kulusid.')
   for(const [key,max] of [['invoice_reference',150],['invoice_buyer',150],['invoice_cc',254]] as const)if(p[key]!==undefined&&(typeof p[key]!=='string'||p[key]!.length>max))throw Error('Kontrolli arve andmeid.')
   if(p.invoice_cc&&!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(p.invoice_cc.trim()))throw Error('Kontrolli arve koopia e-posti.')
@@ -45,7 +46,7 @@ export function editableWorkRows(p:CustomerPricing,note=''):WorkRow[]{
   return items.map((item,i)=>({id:`import-${i+1}`,label:item.label,quantity:1,unit:'kmpl',rate:item.amount,kind:'base',approved:true}))
 }
 export function continuationPricing(p:CustomerPricing):CustomerPricing {
-  const next={...p,billed_minutes:null,operator_minutes:null,helper_minutes:null,appointment_confirmed:false,other_cost_cents:undefined}
+  const next={...p,billed_minutes:null,operator_minutes:null,helper_minutes:null,estimate_minutes:null,appointment_confirmed:false,other_cost_cents:undefined}
   // One fixed agreement for the series. A continuation starts without a repeated price;
   // the manager can then add a separate agreed charge deliberately.
   if(billingMode(p)==='fixed')return withWorkRows(next,'fixed',[])
