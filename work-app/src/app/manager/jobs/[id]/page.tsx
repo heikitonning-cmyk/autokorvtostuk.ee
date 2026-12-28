@@ -42,7 +42,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
     {!showFirst&&documents}
     <JobPhotos manager jobId={id} photos={job.job_photos??[]} />
     <details className="detail-card"><summary>Töö andmed ja kontakt</summary><div className="top-gap"><SimpleJobDetails job={job} /></div></details>
-    {!job.actual_work_time&&<CustomerPriceSummary job={job} invoice={invoice}/>}
+    {!job.actual_work_time&&(invoice||job.status==='tuhistatud'||job.customer_pricing?.agreed_total==null)&&<CustomerPriceSummary job={job} invoice={invoice}/>}
     <details className="detail-card"><summary>Muud toimingud</summary><div className="stack top-gap">
       <Link className="button secondary wide" href={`/manager/jobs/${id}/manage`}>Tõsta teisele päevale</Link>
       {isActiveJob(job) && <form action={cancelJob}><input type="hidden" name="id" value={id} /><button className="button secondary wide">Tühista töö</button></form>}
