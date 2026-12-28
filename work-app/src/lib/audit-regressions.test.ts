@@ -1,0 +1,43 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {defaultCustomerPricing} from './customer-pricing.ts'
+import {deliverySnapshot,sheetDefaults,transportNotice} from './delivery-sheet.ts'
+import {rowAmount} from './object-workflow.ts'
+import {initialWorkers} from './work-days.ts'
+import {crewForecast} from './waiting-forecast.ts'
+import {workplanWage} from './workplan-money.ts'
+import {jobProgress} from './object-progress.ts'
+const S={hourlyRate:45,driverHourlyRate:0,minimumOrder:90,driveHourlyRate:45,kmRate:1,helperHourlyRate:35,operatorWorkHourlyRate:15}
+const P=(x={})=>({...defaultCustomerPricing(S),...x})
+test('töörea summa on sama mis andmebaasis (1,005 × 1,00 € = 1,01 €)',()=>{
+ assert.equal(rowAmount({id:'a',label:'x',quantity:1.005,unit:'m',rate:100,kind:'base',approved:true}),101)
+})
+test('saateleht: kokkulepitud sõiduaeg säilib, sisekulu ei satu tellija dokumenti',()=>{
+ const job={id:'j',planned_date:'2031-01-05',planned_time:'09:00',planned_end_time:'12:00',payer_name:'N',customer_pricing:P({drive_minutes:120,other_cost_cents:5000,driver_travel_before_minutes:30})}
+ const s=deliverySnapshot(job,S,{...sheetDefaults(job),withoutSignature:true})
+ assert.equal(s.total,13500+9000);assert.equal(s.pricing.other_cost_cents,undefined);assert.equal(s.pricing.driver_travel_before_minutes,undefined)
+})
+test('saateleht hoiatab, kui transport erineb plaanist',()=>{
+ const job={id:'j',customer_pricing:P()}
+ assert.match(transportNotice(job,{transport:'city',km:0}),/ei olnud/)
+ assert.equal(transportNotice(job,{transport:'free',km:0}),'')
+})
+test('tõstetud töö juhi aeg tuleb tööst, mitte 08–15',()=>{
+ const w=initialWorkers({date:'2031-01-06',day:null,entries:[],jobs:[{id:'j',driver_employee_id:'d',planned_time:'10:00:00',planned_end_time:'12:00:00',customer_pricing:P({driver_travel_before_minutes:30,driver_travel_after_minutes:30})} as any]})
+ assert.deepEqual([w[0].start,w[0].end],['09:30','12:30'])
+})
+test('kuupäevata tõstukita töö palgahinnang arvestab kogu meeskonda; avaleht ja objekt sama loogikaga',()=>{
+ const emp=[{id:'a',hourly_rate_cents:1200},{id:'b',hourly_rate_cents:1000}]
+ const job={id:'j',planned_date:null,status:'kinnitatud',customer_pricing:P({lift_enabled:false,billing_mode:'fixed',work_rows:[],agreed_total:0,estimate_minutes:300,team_ids:['a','b']})}
+ const f=crewForecast(job,emp,S)!
+ assert.equal(f.wage,6000+5000);assert.equal(f.crew,2)
+ assert.equal(workplanWage(job,undefined,[],f).cents,11000)
+})
+test('töövoo järgmine samm',()=>{
+ const base={id:'j',status:'kinnitatud',planned_date:'2031-01-01',planned_time:'10:00',driver_employee_id:'d',customer_pricing:{lift_enabled:true}}
+ assert.equal(jobProgress(base,null,1)?.next?.label,'Kinnita lisatööd (1)')
+ assert.equal(jobProgress(base,null)?.next?.label,'Täida saateleht')
+ assert.equal(jobProgress({...base,actual_work_time:{}},{status:'draft'})?.next?.label,'Kontrolli ja saada arve')
+ assert.equal(jobProgress({...base,status:'completed',actual_work_time:{}},{status:'paid'})?.next,null)
+ assert.equal(jobProgress({...base,status:'tuhistatud'},null),null)
+})

@@ -60,6 +60,7 @@ export function CustomerPriceFields({value:p,start,end,onChange,note,description
       </div>
       <strong className="customer-price-total" aria-live="polite">{price?.total!=null?euros(price.total):fixed?'Hind määramata':`${euros(unitHourlyRate(p))}/h`}</strong>
     </div>
+    {fixed&&price?.actualMinutes==null&&<label>Eeldatav kestus, h<input type="number" min="0.016" max="24" step="any" inputMode="decimal" value={estimate==null?'':estimate/60} onChange={e=>change({estimate_minutes:e.target.value===''?null:Math.round(Number(e.target.value)*60)})}/><small>Ainult palgakulu hinnanguks. Kokkuleppehinda ei muuda.</small></label>}
     <WorkRowsEditor value={p} note={note} onChange={onChange} requests={requests} beforeRows={!fixed?rates:null}/>
     <details><summary>Juhi märkused</summary><div className="top-gap">{noteEditor}</div></details>
     {error&&<p className="error-text" role="alert">{error}</p>}

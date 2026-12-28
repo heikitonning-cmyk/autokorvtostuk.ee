@@ -26,9 +26,16 @@ export async function saveWorkDay(_previous:ActionState,form:FormData):Promise<A
       if(!Array.isArray(ids)||ids.some(id=>typeof id!=='string'||!payload.jobs.some((j:{id:string})=>j.id===id))) return {error:'Kontrolli teavitatavaid töid.'}
       notifyIds=[...new Set<string>(ids)]
     }
-    if(payload.waiting || payload.waitingOrigin) {
+    if(payload.details) {
+      // Hinna või kontakti muutmine ei salvesta uuesti kogu päeva ega puuduta palgakirjeid.
+      const job=payload.jobs.find((j:{id:string})=>j.id===payload.returnJobId)
+      const version=payload.expected?.jobs?.find((j:{id:string})=>j.id===payload.returnJobId)?.updated_at
+      if(!job||!version)return {error:'Töö andmed puuduvad. Ava töö uuesti.'}
+      const {error}=await db.rpc('save_job_details',{p_job_id:job.id,p_expected_updated_at:version,p_patch:{customer_pricing:job.customer_pricing,contact_phone:job.contact_phone,payer_name:job.payer_name,manager_note:job.manager_note}})
+      if(error)return {error:['P0001','23514','42501'].includes(error.code)?error.message:'Salvestamine ei õnnestunud. Sinu sisestus on alles; proovi uuesti.'}
+    } else if(payload.waiting || payload.waitingOrigin) {
       const {error}=await db.rpc('save_waiting_jobs',{p_jobs:payload.jobs,p_expected:payload.expected,p_day:payload.day,p_workers:payload.workers,p_target_date:payload.waiting?null:targetDate,p_reason:payload.waitingReason??''})
-      if(error)return {error:error.message}
+      if(error)return {error:error.code==='23P01'?'Juhi tööaeg kattub eelmise või järgmise päeva tööajaga. Kontrolli algust ja lõppu.':['P0001','23514','42501'].includes(error.code)?error.message:'Salvestamine ei õnnestunud. Sinu sisestus on alles; proovi uuesti.'}
     } else {
     const common={p_request_id:payload.requestId,p_date:date,p_expected:payload.expected,p_day:payload.day,p_jobs:payload.jobs,p_workers:payload.workers}
     const {error}=payload.continuation

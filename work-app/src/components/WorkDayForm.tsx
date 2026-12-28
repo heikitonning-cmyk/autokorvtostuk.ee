@@ -104,6 +104,8 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
   const rate=(w:WorkerDraft)=>w.is_new?parseRate(w.rate??''):payrollRateForDate(employees.find(e=>e.id===w.id)??{hourly_rate_cents:0},date||tallinnDate(),date===data.date?data.entries.find(e=>e.employee_id===w.id)?.hourly_rate_cents:undefined)
   let error='',preview:{id:string;name:string;minutes:number;cents:number}[]=[]
   try {if(automaticError)throw new Error(automaticError);timePayload(dayTime);preview=workers.map(w=>{const v=w.override?w:shared;const minutes=calculateTime(v.start,v.end,v.pause,v.overnight).paidMinutes;return {id:w.id,name:workerName(w),minutes,cents:wageCents(minutes,rate(w))}})} catch(e) {error=(e as Error).message}
+  const detailsOnly=!!focusJobId&&(section==='pricing'||section==='contact')
+  if(detailsOnly)error=''
   let pricingError=''
   try {for(const j of jobs) customerPrice(j.customer_pricing,j.planned_time,j.planned_end_time)} catch(e){pricingError=(e as Error).message}
   const assignDriver=(job:JobDraft,id:string)=>{
@@ -118,14 +120,15 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
     updateWorker(worker.id,{...value,override:true})
   }
   const before=totals(data.entries),after=preview.reduce((s,w)=>s+w.cents,0)
-  const running=data.entries.filter(e=>e.end_minute===null)
+  const running=detailsOnly?[]:data.entries.filter(e=>e.end_minute===null)
   return <form action={action} onSubmit={e=>{
     e.preventDefault();setLocalError('')
     try {
-      if(automaticError)throw new Error(automaticError)
       if(newJobId&&!submittedJobs.length)throw new Error('Sisesta vähemalt ühe objekti aadress.')
       for(const j of submittedJobs) customerPrice(j.customer_pricing,j.planned_time,j.planned_end_time)
-      const payload={returnJobId:focusJobId,waiting,waitingOrigin:!!waitingJob,waitingReason,requestId:draftRequest,...(continuation?{continuation:{sourceId:continuation.job.id,newJobId,sourceUpdatedAt:continuation.job.updated_at}}:{}),expected,day:timePayload(dayTime),jobs:submittedJobs,workers:workers.map(w=>({id:w.id,override:w.override,...timePayload(w.override?w:shared),...(w.is_new?{is_new:true,name:w.name,hourly_rate_cents:rate(w)}:{})}))}
+      const details=!!focusJobId&&(section==='pricing'||section==='contact')
+      if(!details&&automaticError)throw new Error(automaticError)
+      const payload={details,returnJobId:focusJobId,waiting,waitingOrigin:!!waitingJob,waitingReason,requestId:draftRequest,...(continuation?{continuation:{sourceId:continuation.job.id,newJobId,sourceUpdatedAt:continuation.job.updated_at}}:{}),expected,day:details?null:timePayload(dayTime),jobs:submittedJobs,workers:details?[]:workers.map(w=>({id:w.id,override:w.override,...timePayload(w.override?w:shared),...(w.is_new?{is_new:true,name:w.name,hourly_rate_cents:rate(w)}:{})}))}
       const form=new FormData();form.set('date',data.date);form.set('targetDate',waiting?'':date);form.set('payload',JSON.stringify(payload))
       const submitter=(e.nativeEvent as SubmitEvent).submitter
       if(submitter instanceof HTMLButtonElement&&submitter.value==='send'){
@@ -264,7 +267,9 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
         {workers.length>1&&<div className="payroll-preview-list">{preview.map(w=><div key={w.id}><span>{w.name} · {hours(w.minutes)}</span><strong>{euros(w.cents)}</strong></div>)}</div>}
         {waiting&&<small>Kuupäevata töö palgaarvestusse veel ei lähe.</small>}
         {data.entries.length>0&&<small className="muted"> Salvestamisel uuenevad selle päeva tunnid.</small>}</>}
-        {focusJobId&&!waitingJob&&<small><Link href={`/manager/time/days/${data.date}`}>Palgatunnid ja tööpäeva andmed</Link></small>}
+        {focusJobId&&!waitingJob&&!detailsOnly&&workers.filter(w=>w.id===jobs.find(j=>j.id===focusJobId)?.driver_employee_id&&!data.entries.some(e=>e.employee_id===w.id)).map(w=>{const t=w.override?w:shared,pay=preview.find(p=>p.id===w.id);return <p key={w.id} className="alert">Salvestamisel lisatakse palgaarvestusse: {workerName(w)} {t.start}–{t.end}{pay?` · ${euros(pay.cents)}`:''}. Kontrolli Tunnid vaates.</p>})}
+        {detailsOnly&&<small className="muted">Muutub ainult see töö. Päeva palgatunnid ja teised objektid jäävad samaks.</small>}
+        {focusJobId&&!waitingJob&&!detailsOnly&&<small><Link href={`/manager/time/days/${data.date}`}>Palgatunnid ja tööpäeva andmed</Link></small>}
         {running.length>0&&<p className="alert danger">Lõpeta esmalt käimasolevad tööajad palgaarvestuses.</p>}
         {(state.error||localError||pricingError||error)&&<p className="alert danger" role="alert">{state.error||localError||pricingError||error}</p>}
         <div className={section&&section!=='all'?'stack':'form-grid two'}><button type="submit" name="saveMode" value="save" className={section&&section!=='all'?'button primary':'button secondary'} disabled={pending||!!error||!!pricingError||!!running.length}>{pending?'Salvestan…':waiting?'Salvesta ootele':'Salvesta'}</button>{(!section||section==='all'||section==='work')&&<button type="submit" name="saveMode" value="send" className="button primary" disabled={pending||!!error||!!pricingError||!!running.length||!submittedJobs.length}>{pending?'Palun oota…':'Salvesta ja saada'}</button>}</div>

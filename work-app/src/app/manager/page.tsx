@@ -2,7 +2,7 @@ import { JobNotificationFeedback } from '@/components/JobNotificationFeedback'
 import { jobWithActualTime } from '@/lib/actual-work-time'
 import Link from 'next/link'
 import { JobCard } from '@/components/JobCard'
-import { waitingJobForecast } from '@/lib/waiting-forecast'
+import { crewForecast } from '@/lib/waiting-forecast'
 import { getManagerJobs, getDispatchReferences, getPricingSettings } from '@/lib/queries'
 import { requireUser } from '@/lib/session'
 import { getDailyPayrollCosts } from '@/lib/work-day-queries'
@@ -16,7 +16,7 @@ export default async function ManagerPage({searchParams}:{searchParams:Promise<R
   const visible=jobs.filter((j:any)=>view==='all'||(j.status!=='tuhistatud'&&(view==='history'?j.planned_date&&j.planned_date<today:!j.planned_date||j.planned_date>=today)))
   const dates=[...new Set(visible.map((j:any)=>j.planned_date as string|null))].sort((a,b)=>!a?1:!b?-1:view==='history'?b.localeCompare(a):a.localeCompare(b))
   const [payroll,refs,pricing]=await Promise.all([getDailyPayrollCosts(dates.filter((date):date is string=>date!==null)),getDispatchReferences(),getPricingSettings()])
-  return <div className="page stack-lg"><div className="page-title-row"><div><p className="eyebrow">Euro Kapital</p><h1>Tööplaan</h1></div><Link className="button primary" href="/manager/jobs/new">+ Lisa töö</Link></div>
+  return <div className="page stack-lg"><div className="page-title-row"><h1>Tööplaan</h1><Link className="button primary" href="/manager/jobs/new">+ Lisa töö</Link></div>
     {query.deleted&&<p className="alert success">Töö kustutatud.</p>}
     <JobNotificationFeedback query={query}/>
     <nav className="segmented" aria-label="Tööde valik"><Link href="/manager" className={view==='active'?'active':''}>Tänased ja tulevased</Link><Link href="?view=history" className={view==='history'?'active':''}>Varasemad</Link><Link href="?view=all" className={view==='all'?'active':''}>Kõik</Link></nav>
@@ -26,10 +26,10 @@ export default async function ManagerPage({searchParams}:{searchParams:Promise<R
       const day=date?payroll[date]:undefined
       const multiple=dayJobs.filter((j:any)=>j.status!=='tuhistatud').length>1
       return <section className="stack" key={date??'undated'}>
-        <div className="day-team-heading"><h2>{date===today?'Täna · ':''}{date?new Date(`${date}T12:00:00Z`).toLocaleDateString('et-EE',{weekday:'long',day:'numeric',month:'long'}):'Aeg määramata'}</h2>{date&&<Link className="text-button" href={`/manager/time/days/${date}`}>Muuda päeva →</Link>}</div>
+        <div className="day-team-heading plan-day"><h2>{date===today?'Täna · ':''}{date?new Date(`${date}T12:00:00Z`).toLocaleDateString('et-EE',{weekday:'long',day:'numeric',month:'long'}):'Aeg määramata'}</h2>{date&&<Link className="text-button" href={`/manager/time/days/${date}`}>Päeva tunnid →</Link>}</div>
         {multiple&&day&&day.entries>0&&<div className="workplan-day-pay"><span>Päeva palgakulu (kõik objektid)</span><strong>{day.completed?euros(day.cents):'Määramata'}{day.running?' · osa tunde puudu':''}</strong></div>}
         <div className="job-list">{grouped.map((job:any)=>{
-          const forecast=waitingJobForecast(job,refs.employees.find(e=>e.id===job.driver_employee_id),pricing)
+          const forecast=crewForecast(job,refs.employees,pricing)
           return <JobCard key={job.id} job={job} sale={workplanSale(job,forecast)} wage={workplanWage(job,day,dayJobs,forecast)} href={`/manager/jobs/${job.id}`}/>
         })}</div>
       </section>

@@ -5,7 +5,8 @@ import type { PriceSettings } from './domain.ts'
 export type BillingMode='fixed'|'hourly'
 export type WorkRow={id:string;label:string;quantity:number;unit:string;rate:number;kind:'base'|'extra';approved:boolean;declined?:boolean}
 export type JobTemplate='lift_rent'|'lift_work'|'no_lift'
-export const rowAmount=(r:WorkRow)=>Math.round(r.quantity*r.rate)
+/** Täisarvuline arvutus (kogus tuhandikes): sama tulemus nagu andmebaasi numeric-arvutusel. */
+export const rowAmount=(r:WorkRow)=>Math.round(Math.round(r.quantity*1000)*r.rate/1000)
 export const billingMode=(p:CustomerPricing):BillingMode=>p.billing_mode??(!p.lift_enabled&&p.agreed_total!=null?'fixed':'hourly')
 export const billableRows=(rows:WorkRow[])=>rows.filter(r=>r.kind==='base'||r.approved)
 export const rowsTotal=(rows:WorkRow[])=>billableRows(rows).reduce((sum,r)=>sum+rowAmount(r),0)

@@ -42,16 +42,18 @@ export function deliverySnapshot(job:SheetJob,settings:PriceSettings,raw:unknown
   else p.agreed_total=null
   p.billed_minutes=minutes;p.operator_minutes=minutes;p.helper_minutes=minutes
   p.operator_work=fixed?false:input.operatorWork
-  // One round trip: fixed city charge OR distance, never both.
-  p.drive_minutes=!fixed&&input.transport==='city'?60:0
+  // One round trip: fixed city charge OR distance, never both. An agreed drive time is kept; 60 min is only the default.
+  p.drive_minutes=!fixed&&input.transport==='city'?(p.drive_minutes||60):0
   p.km=!fixed&&input.transport==='km'?input.km:0
+  // Ettevõtte sisekulu ja juhi sõiduaja hinnang ei kuulu tellija dokumenti.
+  delete p.other_cost_cents;delete p.driver_travel_before_minutes;delete p.driver_travel_after_minutes
   const result=customerPrice(p,input.start,input.end)
   const rows:{label:string;unit:string;quantity:number;rate:number;amount:number}[]=[]
   const add=(label:string,unit:string,quantity:number,rate:number,amount:number)=>{if(amount&&!noCharge) rows.push({label,unit,quantity,rate,amount})}
   if(fixed) {
     for(const row of billableRows(editableWorkRows(p)))add(row.label,row.unit,row.quantity,row.rate,rowAmount(row))
   } else {
-  add('Objektile ja tagasisõit',input.transport==='city'?'kmpl':'km',input.transport==='city'?1:input.km,input.transport==='city'?p.drive_rate:p.km_rate,result.drive+result.distance)
+  add('Objektile ja tagasisõit',input.transport==='city'?'kmpl':'km',input.transport==='city'?1:input.km,input.transport==='city'?result.drive:p.km_rate,result.drive+result.distance)
   add('Tõstukitööd','h',minutes/60,p.lift_rate,result.lift)
   add('Juht','h',minutes/60,p.driver_rate,result.driver)
   add('Operaator teostab tööd','h',minutes/60,p.operator_rate,result.operator)
@@ -65,6 +67,16 @@ export function deliverySnapshot(job:SheetJob,settings:PriceSettings,raw:unknown
 export type DailySnapshot=ReturnType<typeof deliverySnapshot>
 export type DeliverySnapshot=DailySnapshot & {days?:DailySnapshot[]}
 export type SheetDayInput=Pick<SheetInput,'date'|'start'|'end'|'nextDay'|'transport'|'km'|'operatorWork'> & {jobId:string}
+/** Mille poolest erineb saatelehe transport plaanitud hinnast. */
+export function transportNotice(job:SheetJob,input:Pick<SheetInput,'transport'|'km'>):string {
+  const p=job.customer_pricing
+  if(!p||p.non_billable||billingMode(p)==='fixed') return ''
+  const planned=p.km>0?'km':p.drive_minutes>0?'city':'free'
+  if(planned==='free'&&input.transport!=='free') return 'Plaanitud hinnas transporditasu ei olnud. Vali „Tasuta transport”, kui seda ei lepitud kokku.'
+  if(planned!=='free'&&input.transport==='free') return 'Plaanitud hinnas oli transporditasu, saatelehel praegu ei ole.'
+  if(planned==='km'&&input.transport==='km'&&input.km!==p.km) return `Plaanis oli ${p.km.toLocaleString('et-EE')} km.`
+  return ''
+}
 /** Price each day with its existing pricing, then sum; never price the overnight gap. */
 export function seriesDeliverySnapshot(jobs:SheetJob[],settings:PriceSettings,raw:unknown,rawDays:unknown,rootId:string):DeliverySnapshot {
   if(jobs.length===1&&!Array.isArray(rawDays)) return deliverySnapshot(jobs[0],settings,raw)
