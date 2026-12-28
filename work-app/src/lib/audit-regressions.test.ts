@@ -52,3 +52,13 @@ test('kiire aegade muutmine: "times" avab ainult ajad',async()=>{
  assert.equal(editSection('times'),'times')
  assert.deepEqual(editSectionVisibility('times'),{work:false,pricing:false,contact:false})
 })
+test('töölise kuupäevata tööde palgahinnang: juht sõiduga, meeskond töö ajaga',async()=>{
+ const {employeeUndatedWage}=await import('./waiting-forecast.ts')
+ const sten={id:'s',hourly_rate_cents:1300}
+ const horizon={id:'h',planned_date:null,status:'kinnitatud',driver_employee_id:'s',description:'Eeldatav tööaeg 6 tundi.',customer_pricing:P({driver_travel_before_minutes:60,driver_travel_after_minutes:60})}
+ assert.deepEqual(employeeUndatedWage(horizon,sten,S),{cents:10400,minutes:480,partial:false})
+ const team={id:'t',planned_date:null,status:'kinnitatud',driver_employee_id:null,customer_pricing:P({lift_enabled:false,estimate_minutes:300,team_ids:['s']})}
+ assert.deepEqual(employeeUndatedWage(team,sten,S),{cents:6500,minutes:300,partial:false})
+ assert.equal(employeeUndatedWage({...team,planned_date:'2031-01-01'},sten,S),null)
+ assert.equal(employeeUndatedWage({...team,customer_pricing:P({team_ids:[]})},sten,S),null)
+})
