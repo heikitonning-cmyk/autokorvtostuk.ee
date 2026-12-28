@@ -6,7 +6,8 @@ import { waitingJobForecast } from '@/lib/waiting-forecast'
 import { getManagerJobs, getDispatchReferences, getPricingSettings } from '@/lib/queries'
 import { requireUser } from '@/lib/session'
 import { getDailyPayrollCosts } from '@/lib/work-day-queries'
-import { tallinnDate } from '@/lib/payroll'
+import { tallinnDate,euros } from '@/lib/payroll'
+import { workplanSale,workplanWage } from '@/lib/workplan-money'
 
 export default async function ManagerPage({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}) {
   await requireUser('manager')
@@ -19,6 +20,19 @@ export default async function ManagerPage({searchParams}:{searchParams:Promise<R
     {query.deleted&&<p className="alert success">Töö kustutatud.</p>}
     <JobNotificationFeedback query={query}/>
     <nav className="segmented" aria-label="Tööde valik"><Link href="/manager" className={view==='active'?'active':''}>Tänased ja tulevased</Link><Link href="?view=history" className={view==='history'?'active':''}>Varasemad</Link><Link href="?view=all" className={view==='all'?'active':''}>Kõik</Link></nav>
-    <div className="stack-lg">{dates.map(date=><section className="stack" key={date??'undated'}><div className="day-team-heading"><h2>{date===today?'Täna · ':''}{date?new Date(`${date}T12:00:00Z`).toLocaleDateString('et-EE',{weekday:'long',day:'numeric',month:'long'}):'Aeg määramata'}</h2>{date&&<Link className="text-button" href={`/manager/time/days/${date}`}>Muuda päeva →</Link>}</div><div className="job-list">{visible.filter((j:any)=>j.planned_date===date).map((job:any)=><JobCard key={job.id} job={job} forecast={waitingJobForecast(job,refs.employees.find(e=>e.id===job.driver_employee_id),pricing)} driverPay={date&&job.driver_employee_id?payroll[date]?.workers[job.driver_employee_id]:undefined} href={`/manager/jobs/${job.id}`}/>)}</div></section>)}{!visible.length&&<div className="empty">Selles vaates töid ei ole.</div>}</div>
+    <div className="stack-lg">{dates.map(date=>{
+      const grouped=visible.filter((j:any)=>j.planned_date===date)
+      const dayJobs=date?jobs.filter((j:any)=>j.planned_date===date):[]
+      const day=date?payroll[date]:undefined
+      const multiple=dayJobs.filter((j:any)=>j.status!=='tuhistatud').length>1
+      return <section className="stack" key={date??'undated'}>
+        <div className="day-team-heading"><h2>{date===today?'Täna · ':''}{date?new Date(`${date}T12:00:00Z`).toLocaleDateString('et-EE',{weekday:'long',day:'numeric',month:'long'}):'Aeg määramata'}</h2>{date&&<Link className="text-button" href={`/manager/time/days/${date}`}>Muuda päeva →</Link>}</div>
+        {multiple&&day&&day.entries>0&&<div className="workplan-day-pay"><span>Päeva palgakulu (kõik objektid)</span><strong>{day.completed?euros(day.cents):'Määramata'}{day.running?' · osa tunde puudu':''}</strong></div>}
+        <div className="job-list">{grouped.map((job:any)=>{
+          const forecast=waitingJobForecast(job,refs.employees.find(e=>e.id===job.driver_employee_id),pricing)
+          return <JobCard key={job.id} job={job} sale={workplanSale(job,forecast)} wage={workplanWage(job,day,dayJobs,forecast)} href={`/manager/jobs/${job.id}`}/>
+        })}</div>
+      </section>
+    })}{!visible.length&&<div className="empty">Selles vaates töid ei ole.</div>}</div>
   </div>
 }

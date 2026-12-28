@@ -4,7 +4,7 @@ import { clockSuggestion,activityLabel,type ClockDay } from '@/lib/operator-cloc
 import { tallinnClock } from '@/lib/payroll'
 import { continuationSchedule } from '@/lib/job-series'
 import type { DayJob } from '@/lib/work-days'
-import { driverDayFromJobs, unusedJobDraft } from '@/lib/driver-travel'
+import { driverDayFromJobs,driverDayWithBuffers, unusedJobDraft } from '@/lib/driver-travel'
 import { payrollRateForDate } from '@/lib/payroll-rates'
 import type { PriceSettings } from '@/lib/domain'
 import {editSectionVisibility,planningPrice,type ObjectEditSection} from '@/lib/object-card'
@@ -13,6 +13,7 @@ import { CustomerPriceFields } from '@/components/CustomerPriceFields'
 import { billingMode, continuationPricing, duplicatePricing, editableWorkRows, withWorkRows, jobCrew, priceTemplate, type JobTemplate,type ExtraRequest } from '@/lib/object-workflow'
 import { customerPrice, defaultCustomerPricing, initialCustomerPricing, type CustomerPricing } from '@/lib/customer-pricing'
 import { startTransition, useActionState, useState } from 'react'
+import {waitingJobForecast} from '@/lib/waiting-forecast'
 import { saveWorkDay } from '@/app/manager/time/day-actions'
 import { calculateTime, tallinnDate, euros, hours, parseRate, totals, wageCents, type ActionState } from '@/lib/payroll'
 import { visibleDispatchSites, type DispatchEmployee, type DispatchSite } from '@/lib/simple-dispatch'
@@ -72,7 +73,20 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
   const submittedJobs=jobs.filter(j=>savedIds.has(j.id)||!unusedJobDraft(j,defaultCustomerPricing(pricing)))
   const selectedWorkers=(waiting?workerDrafts.filter(w=>submittedJobs.some(j=>j.driver_employee_id===w.id)):workerDrafts).filter(w=>autoTimes[w.id]==null||initialSchedule.workers.some(old=>old.id===w.id)||submittedJobs.some(j=>j.driver_employee_id===w.id))
   let automaticError=''
-  const workers=selectedWorkers.map(w=>{
+  const generated:WorkerDraft[]=[]
+  if(!waiting&&(waitingJob||newJobId)){
+    for(const id of new Set(submittedJobs.map(j=>j.driver_employee_id).filter(Boolean))){
+      if(selectedWorkers.some(w=>w.id===id))continue
+      const assigned=submittedJobs.filter(j=>j.driver_employee_id===id)
+      const before=assigned[0]?.customer_pricing.driver_travel_before_minutes??0
+      const after=assigned.at(-1)?.customer_pricing.driver_travel_after_minutes??0
+      try{
+        const time=driverDayWithBuffers(assigned,id,before,after)
+        generated.push({id,...time,pause:'0',override:true})
+      }catch(e){automaticError=(e as Error).message}
+    }
+  }
+  const workers=[...selectedWorkers,...generated].map(w=>{
     const buffer=autoTimes[w.id]
     if(buffer==null||!submittedJobs.some(j=>j.driver_employee_id===w.id))return w
     try {
@@ -93,7 +107,7 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
   let pricingError=''
   try {for(const j of jobs) customerPrice(j.customer_pricing,j.planned_time,j.planned_end_time)} catch(e){pricingError=(e as Error).message}
   const assignDriver=(job:JobDraft,id:string)=>{
-    if(id&&!workerDrafts.some(w=>w.id===id)) {
+    if(id&&!waiting&&!workerDrafts.some(w=>w.id===id)) {
       setWorkers(list=>[...list,{id,...shared,override:false}])
       setAutoTimes(old=>({...old,[id]:0}))
     }
@@ -180,6 +194,13 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
             <label className="check-row"><input type="checkbox" checked={j.customer_pricing.appointment_confirmed===true} onChange={e=>updatePricing({appointment_confirmed:e.target.checked})} disabled={waiting||!!actual}/>Aeg tellijaga kinnitatud</label>
             <label className="check-row"><input type="checkbox" checked={j.customer_pricing.lift_enabled} disabled={!!actual} onChange={e=>{const lift=e.target.checked;updateJob(j.id,{customer_pricing:{...j.customer_pricing,lift_enabled:lift,team_ids:team},...(!lift?{driver_employee_id:''}:{})})}}/>Töö tõstukiga</label>
             {j.customer_pricing.lift_enabled&&<label>Tõstukijuht<select value={j.driver_employee_id} onChange={e=>assignDriver(j,e.target.value)}><option value="">Määran hiljem</option>{employees.filter(e=>e.active||workers.some(w=>w.id===e.id)).map(e=><option key={e.id} value={e.id}>{e.name}</option>)}{workers.filter(w=>w.is_new).map(w=><option key={w.id} value={w.id}>{workerName(w)}</option>)}</select></label>}
+            {j.customer_pricing.lift_enabled&&j.driver_employee_id&&!actual&&<div className="stack">
+              <strong>Juhi sõiduaeg (palgakulu hinnang)</strong>
+              <div className="form-grid two"><label>Kohalesõit, min<input type="number" min="0" max="1440" step="1" value={j.customer_pricing.driver_travel_before_minutes??''} placeholder="Määramata" onChange={e=>updatePricing({driver_travel_before_minutes:e.target.value===''?undefined:Number(e.target.value)})}/></label>
+              <label>Tagasisõit, min<input type="number" min="0" max="1440" step="1" value={j.customer_pricing.driver_travel_after_minutes??''} placeholder="Määramata" onChange={e=>updatePricing({driver_travel_after_minutes:e.target.value===''?undefined:Number(e.target.value)})}/></label></div>
+              <small>Sõiduaeg kuulub juhi palgakulu hinnangusse, mitte tellija sõidutasusse.</small>
+              {waiting&&(()=>{const f=waitingJobForecast({...j,planned_date:null,driver_time_plan:waitingJob?.driver_employee_id===j.driver_employee_id?waitingJob?.driver_time_plan:null},employees.find(e=>e.id===j.driver_employee_id),pricing);return f?.wage!=null?<p><strong>Eeldatav palgakulu: {euros(f.wage)}</strong>{f.wageMinutes!=null?` · ${hours(f.wageMinutes)}`:''}{f.wageWorkOnly?' · sõiduaeg täpsustamata':''}</p>:null})()}
+            </div>}
             <div className="stack"><strong>Töömehed objektil</strong><div className="day-worker-choices">{employees.filter(e=>e.active||team.includes(e.id)).map(e=><label className="day-worker-chip" key={e.id}><input type="checkbox" checked={team.includes(e.id)} disabled={e.id===j.driver_employee_id||!!actual} onChange={event=>updatePricing({team_ids:event.target.checked?[...team,e.id]:team.filter(id=>id!==e.id)})}/>{e.name}</label>)}</div>{data.jobs.length===1&&data.entries.length>0&&<button type="button" className="text-button" onClick={()=>updatePricing({team_ids:[...new Set([...team,...data.entries.map(e=>e.employee_id)])]})}>Kasuta päeva töömehi</button>}<small>Objekti meeskond ei muuda automaatselt palgatunde. Tööpäeva tunnid on eraldi Tunnid vaates.</small></div>
             {worker&&!focusJobId&&<div className="stack">
               <label className="check-row"><input type="checkbox" checked={autoTimes[worker.id]===45} onChange={e=>setAutoTimes(old=>({...old,[worker.id]:e.target.checked?45:0}))}/>Lisa juhile sõiduaeg −45 / +45 min</label>

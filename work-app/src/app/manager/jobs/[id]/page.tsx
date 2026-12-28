@@ -16,6 +16,7 @@ import { isActiveJob, isCompletedJob } from '@/lib/status'
 import { cancelJob, deleteJob } from '../actions'
 import { getJobExtraRequests } from '@/lib/job-extra-queries'
 import { objectStage,jobCrew } from '@/lib/object-workflow'
+import {waitingJobForecast} from '@/lib/waiting-forecast'
 import { objectPriceView,editSection,photoContactEmail } from '@/lib/object-card'
 import { hours } from '@/lib/payroll'
 import { DeleteJobForm } from '@/components/DeleteJobForm'
@@ -39,6 +40,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   const wageRows=dayData?.entries.filter(e=>crewIds.length?crewIds.includes(e.employee_id):true)??[]
   // No invented allocation of whole-day wages across multiple jobs.
   const wage=dayData?.jobs.length===1&&wageRows.length&&wageRows.every(e=>e.wage_cents!=null)?wageRows.reduce((n,e)=>n+Number(e.wage_cents),0):null
+  const forecast=waitingJobForecast(job,refs.employees.find(e=>e.id===job.driver_employee_id),pricing)
   const view=objectPriceView(job,invoice)
   const contactMail=photoContactEmail(job)
   const href=`/manager/jobs/${id}`
@@ -72,7 +74,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
     {query.error && <div role="alert" className="alert danger">{query.error==='delete-detail'&&typeof query.message==='string'?query.message:query.error==='delete-sheet'?'Tööl on allkirjastatud saateleht. Proovitöö eemaldamiseks märgi kustutamise juures ka saatelehe ja allkirja kustutamine.':query.error==='delete-invoice'?'Tööga on seotud arve. Seda tööd ei saa jäädavalt kustutada; vajadusel tühista töö.':'Toiming ebaõnnestus. Proovi uuesti.'}</div>}
     {editing?<><section className="object-overview stack"><h1>{title}</h1><p>{job.address}</p></section><WorkDayForm key={`${section}-${job.updated_at}-${dayData?.day?.revision??0}-${dayData?.entries.map(e=>e.updated_at).join()??''}`} data={formData} waitingJob={!job.planned_date?job:undefined} focusJobId={id} section={section} contactEmailDefault={contactMail.recipient} extraRequests={extraRequests} pricing={pricing} {...refs} requestId={crypto.randomUUID()}/></>:<>
       <section className="object-overview stack">{canEdit?<ObjectCardLink href={`${href}?edit=work`} label="Muuda töö andmeid, aega ja meeskonda" className="stack">{overview}</ObjectCardLink>:overview}</section>
-      <ObjectFinancialCard view={view} editHref={canEdit?`${href}?edit=pricing`:undefined} documentHref={documentsHref} wage={wage} other={p?.other_cost_cents} dayHref={job.planned_date?`/manager/time/days/${job.planned_date}`:undefined} requests={extraRequests} rows={p?.work_rows??[]}/>
+      <ObjectFinancialCard view={view} editHref={canEdit?`${href}?edit=pricing`:undefined} documentHref={documentsHref} wage={wage??forecast?.wage??null} wageEstimated={!job.planned_date&&forecast?.wage!=null} wageMinutes={forecast?.wageMinutes} wageWorkOnly={forecast?.wageWorkOnly} other={p?.other_cost_cents} dayHref={job.planned_date?`/manager/time/days/${job.planned_date}`:undefined} requests={extraRequests} rows={p?.work_rows??[]}/>
       {invoice?<div id="delivery-sheet" className="stack object-section"><JobDeliverySheet job={job} manager invoice={invoice}/></div>:!p?.non_billable&&<details id="delivery-sheet" className="detail-card object-section" open={query.show==='documents'}><summary>Saateleht {job.actual_work_time?'· olemas':'· täida'}</summary><div className="stack"><JobDeliverySheet job={job} manager invoice={invoice}/></div></details>}
       {!invoice&&!p?.non_billable&&(isActiveJob(job)||isCompletedJob(job))&&<section className="detail-card" aria-label="Töö ja arve olek"><StartInvoiceForm jobId={id} completed={isCompletedJob(job)}/></section>}
       <details className="detail-card object-section"><summary>Fotod ja tõendid{job.job_photos?.length?` (${job.job_photos.length})`:''}</summary><div className="top-gap"><JobPhotos manager embedded jobId={id} photos={job.job_photos??[]} /></div></details>

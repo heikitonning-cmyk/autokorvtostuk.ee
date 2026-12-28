@@ -8,8 +8,8 @@ export function ObjectCardLink({href,children,label,className=''}:{href:string;c
  return <Link href={href} className={`object-card-link ${className}`} aria-label={label}>{children}</Link>
 }
 
-export function ObjectFinancialCard({view,editHref,documentHref,wage,other,dayHref,requests=[],rows=[]}:{
- view:ReturnType<typeof objectPriceView>;editHref?:string;documentHref:string;wage:number|null;other?:number;dayHref?:string;requests?:ExtraRequest[];rows?:WorkRow[]
+export function ObjectFinancialCard({view,editHref,documentHref,wage,wageEstimated=false,wageMinutes,wageWorkOnly=false,other,dayHref,requests=[],rows=[]}:{
+ view:ReturnType<typeof objectPriceView>;editHref?:string;documentHref:string;wage:number|null;wageEstimated?:boolean;wageMinutes?:number;wageWorkOnly?:boolean;other?:number;dayHref?:string;requests?:ExtraRequest[];rows?:WorkRow[]
 }){
  const balance=knownCostBalance(view.total,wage,other)
  const waiting=requests.filter(r=>!rows.some(row=>row.id===`proposal-${r.id}`)&&proposalDecision(r,rows)==='pending')
@@ -22,9 +22,9 @@ export function ObjectFinancialCard({view,editHref,documentHref,wage,other,dayHr
    {view.pending.length>0&&<div className="object-pending"><strong>Kinnitamata lisatööd</strong>{view.pending.map((r,i)=><div key={i} className="customer-charge-row"><span>{r.label}</span><span>{euros(r.amount)}</span></div>)}<small>Ei sisaldu tellija hinnas.</small></div>}
    {waiting.length>0&&<div className="object-pending"><strong>Lisatööd ootavad kinnitamist</strong>{waiting.map(r=><p key={r.id}>{r.label} · {r.quantity} {r.unit}</p>)}</div>}
    <div className="object-cost-lines">
-    <div className="customer-charge-row"><span>Päeva palgakulu</span><strong>{wage===null?'Määramata':euros(wage)}</strong></div>
+    <div className="customer-charge-row"><span>{wageEstimated?'Eeldatav palgakulu':'Päeva palgakulu'}{wageMinutes!==undefined&&<small> · {hours(wageMinutes)}{wageWorkOnly?' (sõiduaeg täpsustamata)':' koos sõiduga'}</small>}</span><strong>{wage===null?'Määramata':euros(wage)}</strong></div>
     <div className="customer-charge-row"><span>Muud kulud</span><strong>{other===undefined?'Sisestamata':euros(other)}</strong></div>
-    <div className="customer-charge-row"><span>{balance.partial?'Jääk enne muid kulusid':'Jääk pärast kulusid'}</span><strong>{balance.amount===null?'Määramata':euros(balance.amount)}</strong></div>
+    <div className="customer-charge-row"><span>{wageEstimated?(balance.partial?'Eeldatav jääk enne muid kulusid':'Eeldatav jääk pärast kulusid'):(balance.partial?'Jääk enne muid kulusid':'Jääk pärast kulusid')}</span><strong>{balance.amount===null?'Määramata':euros(balance.amount)}</strong></div>
    </div>
    <span className="object-card-edit">{editHref?'Muuda tööridu, lisatöid ja kulusid ✎':'Vaata saatelehte / arvet →'}</span>
  </>
