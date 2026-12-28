@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import {euros} from '@/lib/payroll'
+import {euros,hours} from '@/lib/payroll'
 import {knownCostBalance,type objectPriceView} from '@/lib/object-card'
 import {proposalDecision,type ExtraRequest,type WorkRow} from '@/lib/object-workflow'
 import type {ReactNode} from 'react'
@@ -14,7 +14,9 @@ export function ObjectFinancialCard({view,editHref,documentHref,wage,other,dayHr
  const balance=knownCostBalance(view.total,wage,other)
  const waiting=requests.filter(r=>!rows.some(row=>row.id===`proposal-${r.id}`)&&proposalDecision(r,rows)==='pending')
  const content=<>
-   <div className="day-team-heading"><h2>{view.title}</h2><strong className="object-total">{view.total===null?'Määramata':euros(view.total)}</strong></div>
+   <div className="day-team-heading"><h2>{view.title}</h2><strong className="object-total">{view.total===null?(view.unitHourlyRate!==undefined?`${euros(view.unitHourlyRate)}/h`:'Määramata'):euros(view.total)}</strong></div>
+   {view.estimateMinutes!==undefined&&<small>Eeldatav kestus {hours(view.estimateMinutes)} · tegelik hind saatelehe järgi.</small>}
+   {view.unitHourlyRate!==undefined&&<small>Koguhind selgub tööaja järgi; teadaolev transport allpool.</small>}
    {view.secondaryTotal!==null&&<div className="customer-charge-row"><small>Saatelehel</small><strong>{euros(view.secondaryTotal)}</strong></div>}
    {view.rows.map((r,i)=><div key={i} className="customer-charge-row"><span>{r.label}</span><strong>{euros(r.amount)}</strong></div>)}
    {view.pending.length>0&&<div className="object-pending"><strong>Kinnitamata lisatööd</strong>{view.pending.map((r,i)=><div key={i} className="customer-charge-row"><span>{r.label}</span><span>{euros(r.amount)}</span></div>)}<small>Ei sisaldu tellija hinnas.</small></div>}

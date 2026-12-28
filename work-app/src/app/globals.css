@@ -198,3 +198,7 @@ a.metric-card:focus-visible,a.attention-card:focus-visible,a.capacity-chip:focus
 .object-overview .object-card-link>h1{margin-top:9px}
 .object-overview .object-card-link>p{margin-top:8px}
 @media(max-width:480px){.object-financial-card .customer-charge-row>span{min-width:0;overflow-wrap:anywhere}.object-financial-card .customer-charge-row>strong{flex-shrink:0}.object-financial-card .day-team-heading h2{font-size:clamp(19px,4.5vw,25px)}}
+/* Pricing inputs stay visible for unscheduled jobs, without replacing an unknown time with zero. */
+.hourly-visible{padding:10px 0;border-top:1px solid #d5e1d9;border-bottom:1px solid #d5e1d9}
+.hourly-visible h3{margin:0}
+.work-line-remove.button{min-height:36px;font-size:13px;padding:6px 12px;color:#b42318;border-color:#e3a8a2}
