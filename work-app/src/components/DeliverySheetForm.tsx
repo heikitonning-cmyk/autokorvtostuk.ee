@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { sheetDefaults, type SheetJob, type SheetInput, type SheetDayInput, type SavedSheet, type DeliverySnapshot, type Signature } from '@/lib/delivery-sheet'
+import { sheetDefaults, transportNotice, type SheetJob, type SheetInput, type SheetDayInput, type SavedSheet, type DeliverySnapshot, type Signature } from '@/lib/delivery-sheet'
 import { billingMode } from '@/lib/object-workflow'
 import { InvoiceDelivery } from './InvoiceDelivery'
 import { DeliveryInvoiceLine } from './DeliveryInvoiceLine'
@@ -26,6 +26,15 @@ function SheetReview({sheet,number}:{sheet:DeliverySnapshot;number?:string}) {
     {(sheet.pricing.invoice_reference||sheet.pricing.invoice_buyer||sheet.pricing.invoice_cc)&&<div><strong>Arve andmed</strong>{sheet.pricing.invoice_reference&&<p>Tellimus: {sheet.pricing.invoice_reference}</p>}{sheet.pricing.invoice_buyer&&<p>Ostja: {sheet.pricing.invoice_buyer}</p>}{sheet.pricing.invoice_cc&&<p>Arve koopia: {sheet.pricing.invoice_cc}</p>}</div>}
     <small>Hind vastavalt kinnitatud tööridadele ja töö hinnastusele. See saateleht ei märgi arvet esitatuks ega tasutuks.</small>
   </div>
+}
+function transportOptions(job:SheetJob) {
+  const p=job.customer_pricing,s=job.price_snapshot_json
+  const drive=p?Math.round((p.drive_minutes||60)*p.drive_rate/60):Math.round((s?.driveHourlyRate??45)*100),km=p?.km_rate??Math.round((s?.kmRate??1)*100)
+  return <><option value="city">Tallinn · 1 kmpl × {money(drive)}</option><option value="km">Väljaspool Tallinna · {money(km)}/km</option></>
+}
+function TransportNotice({job,input}:{job:SheetJob;input:Pick<SheetInput,'transport'|'km'>}) {
+  const text=transportNotice(job,input)
+  return text?<p className="alert" role="status">{text}</p>:null
 }
 export function DeliverySheetForm({job,jobs=[job],initial,manager=false}:{manager?:boolean;job:SheetJob;jobs?:SheetJob[];initial:SavedSheet|null}) {
   const router=useRouter()
@@ -87,14 +96,16 @@ export function DeliverySheetForm({job,jobs=[job],initial,manager=false}:{manage
           <h3>{index+1}. päev · {day.date.split('-').reverse().join('.')}</h3>
           {jobs.find(j=>j.id===day.jobId)?.customer_pricing?.non_billable?<p>Tühisõit · 0 € · tellija tööaega ei arvestata.</p>:<><div className={styles.times}><label>Tegelik algus<input required type="time" value={day.start} onChange={e=>changeDay(day.jobId,{start:e.target.value})}/></label><label>Tegelik lõpp<input required type="time" value={day.end} onChange={e=>changeDay(day.jobId,{end:e.target.value})}/></label></div>
           <label className={styles.check}><input type="checkbox" checked={day.nextDay} onChange={e=>changeDay(day.jobId,{nextDay:e.target.checked})}/>Lõpp järgmisel päeval</label>
-          {fixedDay(day.jobId)?<small>Kokkulepitud tööd ja transport sisalduvad hinnaridades.</small>:<><label>Objektile ja tagasisõit<select value={day.transport} onChange={e=>changeDay(day.jobId,{transport:e.target.value as 'city'|'km'|'free'})}><option value="free">Tasuta transport · 0 €</option><option value="city">Tallinn · 1 kmpl × 45 €</option><option value="km">Väljaspool Tallinna · 1 €/km</option></select></label>
+          {fixedDay(day.jobId)?<small>Kokkulepitud tööd ja transport sisalduvad hinnaridades.</small>:<><label>Objektile ja tagasisõit<select value={day.transport} onChange={e=>changeDay(day.jobId,{transport:e.target.value as 'city'|'km'|'free'})}><option value="free">Tasuta transport · 0 €</option>{transportOptions(jobs.find(j=>j.id===day.jobId)??job)}</select></label>
+          <TransportNotice job={jobs.find(j=>j.id===day.jobId)??job} input={day}/>
           {day.transport==='km'&&<label>Edasi-tagasi kilomeetrid<input required type="number" min="0.01" max="10000" step="0.01" inputMode="decimal" value={day.km||''} onChange={e=>changeDay(day.jobId,{km:Number(e.target.value)})}/></label>}
           <label className={styles.check}><input type="checkbox" checked={day.operatorWork} onChange={e=>changeDay(day.jobId,{operatorWork:e.target.checked})}/>Operaator teostab tööd</label></>}</>}
         </div>)}</div>:<>
         <label>Töö kuupäev<input required type="date" value={input.date} onChange={e=>change('date',e.target.value)}/></label>
         <div className={styles.times}><label>Tegelik algus<input required type="time" value={input.start} onChange={e=>change('start',e.target.value)}/></label><label>Tegelik lõpp<input required type="time" value={input.end} onChange={e=>change('end',e.target.value)}/></label></div>
         <label className={styles.check}><input type="checkbox" checked={input.nextDay} onChange={e=>change('nextDay',e.target.checked)}/>Lõpp järgmisel päeval</label>
-        {fixed?<small>Kokkulepitud tööd ja transport sisalduvad hinnaridades.</small>:<><label>Objektile ja tagasisõit<select value={input.transport} onChange={e=>change('transport',e.target.value as 'city'|'km'|'free')}><option value="free">Tasuta transport · 0 €</option><option value="city">Tallinn · 1 kmpl × 45 €</option><option value="km">Väljaspool Tallinna · 1 €/km</option></select></label>
+        {fixed?<small>Kokkulepitud tööd ja transport sisalduvad hinnaridades.</small>:<><label>Objektile ja tagasisõit<select value={input.transport} onChange={e=>change('transport',e.target.value as 'city'|'km'|'free')}><option value="free">Tasuta transport · 0 €</option>{transportOptions(job)}</select></label>
+        <TransportNotice job={job} input={input}/>
         {input.transport==='km'&&<label>Edasi-tagasi kilomeetrid<input required type="number" min="0.01" max="10000" step="0.01" inputMode="decimal" value={input.km||''} onChange={e=>change('km',Number(e.target.value))}/></label>}
         <label className={styles.check}><input type="checkbox" checked={input.operatorWork} onChange={e=>change('operatorWork',e.target.checked)}/>Operaator teostab tööd</label></>}
         </>}

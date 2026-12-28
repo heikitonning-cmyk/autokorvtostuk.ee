@@ -2,8 +2,27 @@ import { driverTimePreview, minuteTime } from './simple-dispatch.ts'
 import { appointmentMinutes,initialCustomerPricing } from './customer-pricing.ts'
 import type { PriceSettings } from './domain.ts'
 import {estimateDuration,planningPrice} from './object-card.ts'
-import {wageCents} from './payroll.ts'
-export type WaitingForecast={income:number|null;wage:number|null;wageWorkOnly?:boolean;wageMinutes?:number}
+import {tallinnDate,wageCents} from './payroll.ts'
+import {payrollRateForDate,type PayrollRate} from './payroll-rates.ts'
+export type WaitingForecast={income:number|null;wage:number|null;wageWorkOnly?:boolean;wageMinutes?:number;crew?:number}
+type RateEmployee={id:string;hourly_rate_cents:number;rate_history?:PayrollRate[]}
+/** Hinnanguline palgakulu kogu objekti meeskonnale: juht koos sõiduga, teised tööaja järgi.
+ *  Ainult kuvamiseks; palgakirjeid ei loo. Kinnitatud saatelehe või palgakirjete korral ei kasutata. */
+export function crewForecast(job:any,employees:RateEmployee[],settings:PriceSettings):WaitingForecast|undefined {
+ if(job.actual_work_time||job.status==='tuhistatud')return undefined
+ const date=job.planned_date||tallinnDate()
+ const person=(id:string|null|undefined)=>{const e=employees.find(x=>x.id===id);return e?{hourly_rate_cents:payrollRateForDate(e,date)}:undefined}
+ const base=waitingJobForecast({...job,planned_date:null},person(job.driver_employee_id),settings)
+ const pricing=initialCustomerPricing(job,settings)
+ const others=(pricing.team_ids??[]).filter(id=>id!==job.driver_employee_id)
+ const income=job.planned_date?null:base?.income??null
+ if(!others.length)return base?{...base,income}:undefined
+ const work=appointmentMinutes(job.planned_time??'',job.planned_end_time??'')??estimateDuration(pricing,job.description)
+ const rates=others.map(id=>person(id)?.hourly_rate_cents)
+ if(work===null||rates.some(r=>r===undefined)||(job.driver_employee_id&&base?.wage==null))return {income,wage:null}
+ const wage=rates.reduce<number>((sum,r)=>sum+wageCents(work,r!),base?.wage??0)
+ return {income,wage,crew:others.length+(job.driver_employee_id?1:0),...(base?.wageWorkOnly?{wageWorkOnly:true}:{}),wageMinutes:work}
+}
 export function waitingJobForecast(job:any,employee:{hourly_rate_cents:number}|undefined,settings:PriceSettings):WaitingForecast|undefined {
  if(job.planned_date||job.actual_work_time)return undefined
  const p=job.driver_time_plan

@@ -5,8 +5,8 @@ import {billingMode} from './object-workflow.ts'
 type PayrollRow={work_date:string;employee_id:string;job_id:string|null;wage_cents:number|null;end_minute:number|null}
 type PayBucket={cents:number;entries:number;completed:number;running:number}
 export type DayPayroll=PayBucket&{workers:Record<string,PayBucket>;jobs:Record<string,PayBucket>}
-type Forecast={income:number|null;wage:number|null;wageWorkOnly?:boolean;wageMinutes?:number}
-export type WorkplanWage={cents:number|null;running:number;scope:'day'|'job'|'shared'|'estimate'|'estimate_work_only'|'unknown';minutes?:number}
+type Forecast={income:number|null;wage:number|null;wageWorkOnly?:boolean;wageMinutes?:number;crew?:number}
+export type WorkplanWage={cents:number|null;running:number;scope:'day'|'job'|'shared'|'estimate'|'estimate_work_only'|'unknown';minutes?:number;crew?:number}
 const bucket=():PayBucket=>({cents:0,entries:0,completed:0,running:0})
 function add(b:PayBucket,e:PayrollRow){
  b.entries++
@@ -23,8 +23,8 @@ export function summarizeDailyPayroll(entries:PayrollRow[]){
  return costs
 }
 export function workplanWage(job:{id:string;planned_date?:string|null;status?:string},day:DayPayroll|undefined,dayJobs:{id:string;status?:string}[],forecast?:Forecast):WorkplanWage{
- if(!job.planned_date)return forecast?.wage!=null?{cents:forecast.wage,running:0,scope:forecast.wageWorkOnly?'estimate_work_only':'estimate',...(forecast.wageMinutes!==undefined?{minutes:forecast.wageMinutes}:{})}:{cents:null,running:0,scope:'unknown'}
- if(!day?.entries)return {cents:null,running:0,scope:'unknown'}
+ // Kuupäevata tööl ja päeval, kuhu palgatunde veel kantud ei ole, näitame selgelt märgistatud hinnangut.
+ if(!job.planned_date||!day?.entries)return job.status!=='tuhistatud'&&forecast?.wage!=null?{cents:forecast.wage,running:0,scope:forecast.wageWorkOnly?'estimate_work_only':'estimate',...(forecast.wageMinutes!==undefined?{minutes:forecast.wageMinutes}:{}),...(forecast.crew!==undefined?{crew:forecast.crew}:{})}:{cents:null,running:0,scope:'unknown'}
  const active=dayJobs.filter(j=>j.status!=='tuhistatud')
  const direct=day.jobs[job.id]
  if(job.status!=='tuhistatud'&&active.length===1&&active[0].id===job.id)

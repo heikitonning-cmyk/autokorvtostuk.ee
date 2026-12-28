@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { clockAction } from '@/app/operator/time/actions'
 import { activityLabel,canStartNavigation,canResumeNavigation,canReturn,type ClockState } from '@/lib/operator-clock'
-import { tallinnClock } from '@/lib/payroll'
+import { tallinnClock,tallinnDate } from '@/lib/payroll'
 import { wazeUrl,wazeLaunchUrl } from '@/lib/job-stops'
 import { WazeLink } from './WazeLink'
 type Job={id:string;driver_employee_id?:string|null;planned_date?:string|null;status?:string;address?:string|null}
@@ -20,6 +20,7 @@ export function OperatorClock({state}:{state:ClockState}){
   return <section className="detail-card stack">
     <h2>Tööpäev</h2>
     {!day?<><label>Töö liik<select value={activity} onChange={e=>setActivity(e.target.value)}><option value="manual">Tavaline tööpäev</option><option value="maintenance">Tõstuki hooldus</option><option value="cleaning">Koristus</option><option value="repair">Remont</option><option value="other">Muu töö</option></select></label><button className="button primary" disabled={busy} onClick={()=>go('start')}>Alusta tööpäeva</button></>:<>
+      {day.work_date!==tallinnDate()&&!day.ended_at&&<div className="alert"><p>Eile alustatud tööpäev on lõpetamata. Kui unustasid selle lõpetada, alusta uus päev ja teata juhatajale tegelik lõpp.</p><button type="button" className="button secondary" disabled={busy} onClick={()=>go('start')}>Alusta uut tööpäeva</button></div>}
       <strong>{activityLabel(day.activity)} · algus {time(day.started_at)}</strong>
       {!!day.resume_break_minutes&&<small className="muted">Vahepealsed pausid {day.resume_break_minutes} min</small>}
       {day.ended_at?<><p>Lõpp {time(day.ended_at)} · salvestatud</p>{day.payroll_state==='applied'?<p>Palgaarvestus uuendatud.</p>:<p className="muted">{day.payroll_state==='review'?'Tunnid vajavad juhataja kontrolli.':'Palgaarvestuse kinnitus ootel.'}</p>}<button type="button" className="button primary" disabled={busy} onClick={()=>go('resume')}>Jätka tööpäeva</button></>:<>

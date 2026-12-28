@@ -24,7 +24,11 @@ export async function startInvoice(_previous:InvoiceActionState,form:FormData):P
     :await db.rpc('activate_job_invoice',{p_job_id:jobId})
   if(error) return {error:'Arve jälgimise avamine ei õnnestunud. Värskenda lehte ja proovi uuesti.'}
   refresh(jobId)
-  redirect(`/manager/invoices/${jobId}`)
+  // Mitmepäevasel tööl on üks arve algse päeva juures.
+  const {data:job}=await db.from('jobs').select('continuation_root_id').eq('id',jobId).maybeSingle()
+  const rootId=job?.continuation_root_id??jobId
+  const {data:invoice}=await db.from('job_invoices').select('job_id').eq('job_id',rootId).maybeSingle()
+  redirect(invoice?`/manager/invoices/${rootId}`:`/manager/jobs/${jobId}?completed=1`)
 }
 export async function saveInvoice(_previous:InvoiceActionState,form:FormData):Promise<InvoiceActionState> {
   await requireUser('manager')

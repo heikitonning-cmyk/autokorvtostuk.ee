@@ -1,11 +1,12 @@
 import { agreementDisplay } from './agreement-display.ts'
-import { defaultCustomerPricing, type CustomerPricing } from './customer-pricing.ts'
+import { defaultCustomerPricing, newJobPricing, type CustomerPricing } from './customer-pricing.ts'
 import type { PriceSettings } from './domain.ts'
 
 export type BillingMode='fixed'|'hourly'
 export type WorkRow={id:string;label:string;quantity:number;unit:string;rate:number;kind:'base'|'extra';approved:boolean;declined?:boolean}
 export type JobTemplate='lift_rent'|'lift_work'|'no_lift'
-export const rowAmount=(r:WorkRow)=>Math.round(r.quantity*r.rate)
+/** Täisarvuline arvutus (kogus tuhandikes): sama tulemus nagu andmebaasi numeric-arvutusel. */
+export const rowAmount=(r:WorkRow)=>Math.round(Math.round(r.quantity*1000)*r.rate/1000)
 export const billingMode=(p:CustomerPricing):BillingMode=>p.billing_mode??(!p.lift_enabled&&p.agreed_total!=null?'fixed':'hourly')
 export const billableRows=(rows:WorkRow[])=>rows.filter(r=>r.kind==='base'||r.approved)
 export const rowsTotal=(rows:WorkRow[])=>billableRows(rows).reduce((sum,r)=>sum+rowAmount(r),0)
@@ -57,7 +58,7 @@ export function continuationPricing(p:CustomerPricing):CustomerPricing {
 export function priceTemplate(settings:PriceSettings,template:JobTemplate):CustomerPricing {
   const base=defaultCustomerPricing(settings)
   if(template==='no_lift')return withWorkRows({...base,lift_enabled:false,minimum:0,drive_minutes:0,km:0},'fixed',[])
-  return withWorkRows({...base,operator_work:template==='lift_work'},'hourly',[])
+  return withWorkRows({...newJobPricing(settings),operator_work:template==='lift_work'},'hourly',[])
 }
 export function jobCrew(p:CustomerPricing|undefined|null,driver:string|null|undefined){return [...new Set([...(p?.team_ids??[]),...(driver?[driver]:[])])]}
 export function objectStage(job:{status:string;planned_date?:string|null;customer_pricing?:CustomerPricing|null},invoice?:{status:string}|null){

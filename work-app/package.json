@@ -16,6 +16,7 @@
     "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts",
     "typecheck": "tsc --noEmit",
     "test:core": "node --experimental-strip-types --test src/lib/*.test.ts src/lib/routing/*.test.ts tests/*.test.ts",
+    "testenv": "node --experimental-strip-types testenv/backend.mjs",
     "test:invoice-edge": "node --test supabase/functions/job-invoice/*.test.mjs",
     "test:job-notifications": "node --test supabase/functions/job-notification/*.test.mjs supabase/functions/job-photo-mail/*.test.mjs",
     "test": "npm run test:core && npm run test:invoice-edge && npm run test:job-notifications"

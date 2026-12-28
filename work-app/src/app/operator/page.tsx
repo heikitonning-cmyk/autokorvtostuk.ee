@@ -23,15 +23,17 @@ function longDate(date: string) {
 }
 
 function PlanJobCard({ job, clock, today, showReturn }: { job: any; clock: ClockState; today: string; showReturn: boolean }) {
-  return <div className="job-card">
-    <Link href={`/operator/jobs/${job.id}`} className="stack" style={{color:"inherit",textDecoration:"none"}} aria-label={`Ava töö: ${job.address || "Aadress määramata"}`}><div className="job-card-top"><strong>{operatorJobTime(job)}</strong><StatusBadge status={job.status as JobStatus} /></div>
+  return <div className="job-card worker-card-plan">
+    {(()=>{const body=<><div className="job-card-top"><strong>{operatorJobTime(job)}</strong><StatusBadge status={job.status as JobStatus} /></div>
     {job.actual_work_time&&<small className="muted">Tegelik aeg · saatelehe järgi{job.actual_work_time.nextDay?' · lõpp järgmisel päeval':''}</small>}
     <div className="job-address"><strong>{job.address || 'Aadress määramata'}</strong></div>
     {job.customer_pricing?.lift_enabled===false?<p>Töö tõstukita {clock.employeeId&&jobCrew(job.customer_pricing,job.driver_employee_id).includes(clock.employeeId)?' · Minu töö':''}</p>:<p>Tõstukijuht: <strong>{job.driver_name || (!job.dispatch_managed && job.operator?.name) || 'määramata'}</strong></p>}
-    {job.description && <p className="simple-job-description">{workerTask(job.description)}</p>}</Link>
-    <div className="stack top-gap"><JobContactActions navigationUrl={job.address ? wazeUrl(job.address) : null} phoneUrl={jobPhoneHref(job)} />
-      <JobClockActions state={clock} job={job} date={today} showReturn={showReturn}/><Link className="button primary wide" href={`/operator/jobs/${job.id}#photos`}>Ava töö</Link>
-    </div>
+    {job.description && <p className="simple-job-description">{workerTask(job.description)}</p>}
+    {!job.is_mine&&<small className="muted">Kolleegi töö · üksikasjad näeb meeskond</small>}</>
+    return job.is_mine?<Link href={`/operator/jobs/${job.id}`} className="stack" style={{color:"inherit",textDecoration:"none"}} aria-label={`Ava töö: ${job.address || "Aadress määramata"}`}>{body}</Link>:<div className="stack">{body}</div>})()}
+    {job.is_mine&&<div className="stack top-gap"><JobContactActions navigationUrl={job.address ? wazeUrl(job.address) : null} phoneUrl={jobPhoneHref(job)} />
+      <JobClockActions state={clock} job={job} date={today} showReturn={showReturn}/>
+    </div>}
   </div>
 }
 
@@ -61,7 +63,7 @@ export default async function OperatorPage({ searchParams }: { searchParams: Pro
   const unscheduled = filteredJobs.filter(job => !operatorJobDate(job))
 
   return <div className="page stack-lg operator-page">
-    <div><p className="eyebrow">Juht</p><h1>Tööd</h1><p className="muted">Tänased ja tulevased tööd, kellaajad ning aadressid.</p></div>
+    <h1>Tööd</h1>
     {params.done && <div className="alert success">Töö lõpetatud ja salvestatud.</div>}
     {errorText && <div className="alert danger">{errorText}</div>}
 

@@ -15,8 +15,12 @@ import { getInvoice } from '@/lib/invoice-queries'
 import { isActiveJob, isCompletedJob } from '@/lib/status'
 import { cancelJob, deleteJob } from '../actions'
 import { getJobExtraRequests } from '@/lib/job-extra-queries'
-import { objectStage,jobCrew } from '@/lib/object-workflow'
-import {waitingJobForecast} from '@/lib/waiting-forecast'
+import { objectStage,jobCrew,unresolvedProposals } from '@/lib/object-workflow'
+import {crewForecast} from '@/lib/waiting-forecast'
+import {summarizeDailyPayroll,workplanWage} from '@/lib/workplan-money'
+import {jobProgress} from '@/lib/object-progress'
+import {JobSteps,NextStep} from '@/components/JobProgress'
+import {CancelJobForm} from '@/components/CancelJobForm'
 import { objectPriceView,editSection,photoContactEmail } from '@/lib/object-card'
 import { hours } from '@/lib/payroll'
 import { DeleteJobForm } from '@/components/DeleteJobForm'
@@ -38,10 +42,12 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   const crewIds=jobCrew(p,job.driver_employee_id)
   const crew=refs.employees.filter(e=>crewIds.includes(e.id)).map(e=>e.name)
   const wageRows=dayData?.entries.filter(e=>crewIds.length?crewIds.includes(e.employee_id):true)??[]
-  // No invented allocation of whole-day wages across multiple jobs.
-  const wage=dayData?.jobs.length===1&&wageRows.length&&wageRows.every(e=>e.wage_cents!=null)?wageRows.reduce((n,e)=>n+Number(e.wage_cents),0):null
-  const forecast=waitingJobForecast(job,refs.employees.find(e=>e.id===job.driver_employee_id),pricing)
+  // Sama arvestus nagu avalehel, et kaks vaadet ei näitaks eri palgakulu. Päeva palka mitme töö vahel ei jagata.
+  const forecast=crewForecast(job,refs.employees,pricing)
+  const dayWage=workplanWage(job,dayData?summarizeDailyPayroll(dayData.entries)[dayData.date]:undefined,dayData?.jobs??[],forecast)
+  const wageEstimated=dayWage.scope==='estimate'||dayWage.scope==='estimate_work_only'
   const view=objectPriceView(job,invoice)
+  const progress=jobProgress(job,invoice,unresolvedProposals(extraRequests,p?.work_rows??[]).length)
   const contactMail=photoContactEmail(job)
   const href=`/manager/jobs/${id}`
   const documentsHref=`${href}?show=documents#delivery-sheet`
@@ -71,22 +77,25 @@ export default async function JobPage({ params, searchParams }: { params: Promis
     <Link className="back-link" href={editing?href:'/manager'}>{editing?'← Objekti juurde':'← Tööde juurde'}</Link>
     {query.saved && <div className="alert success">Töö salvestatud.</div>}
     <JobNotificationFeedback query={query}/>
-    {query.error && <div role="alert" className="alert danger">{query.error==='delete-detail'&&typeof query.message==='string'?query.message:query.error==='delete-sheet'?'Tööl on allkirjastatud saateleht. Proovitöö eemaldamiseks märgi kustutamise juures ka saatelehe ja allkirja kustutamine.':query.error==='delete-invoice'?'Tööga on seotud arve. Seda tööd ei saa jäädavalt kustutada; vajadusel tühista töö.':'Toiming ebaõnnestus. Proovi uuesti.'}</div>}
+    {query.error && <div role="alert" className="alert danger">{query.error==='delete-detail'&&typeof query.message==='string'?query.message:query.error==='delete-sheet'?'Saatelehega tööd ei kustutata, et allkiri ja saateleht säiliksid. Vajadusel tühista töö.':query.error==='delete-invoice'?'Tööga on seotud arve. Seda tööd ei saa jäädavalt kustutada; vajadusel tühista töö.':'Toiming ebaõnnestus. Proovi uuesti.'}</div>}
     {editing?<><section className="object-overview stack"><h1>{title}</h1><p>{job.address}</p></section><WorkDayForm key={`${section}-${job.updated_at}-${dayData?.day?.revision??0}-${dayData?.entries.map(e=>e.updated_at).join()??''}`} data={formData} waitingJob={!job.planned_date?job:undefined} focusJobId={id} section={section} contactEmailDefault={contactMail.recipient} extraRequests={extraRequests} pricing={pricing} {...refs} requestId={crypto.randomUUID()}/></>:<>
       <section className="object-overview stack">{canEdit?<ObjectCardLink href={`${href}?edit=work`} label="Muuda töö andmeid, aega ja meeskonda" className="stack">{overview}</ObjectCardLink>:overview}</section>
-      <ObjectFinancialCard view={view} editHref={canEdit?`${href}?edit=pricing`:undefined} documentHref={documentsHref} wage={wage??forecast?.wage??null} wageEstimated={!job.planned_date&&forecast?.wage!=null} wageMinutes={forecast?.wageMinutes} wageWorkOnly={forecast?.wageWorkOnly} other={p?.other_cost_cents} dayHref={job.planned_date?`/manager/time/days/${job.planned_date}`:undefined} requests={extraRequests} rows={p?.work_rows??[]}/>
+      {progress&&<JobSteps steps={progress.steps}/>}
+      <SimpleJobDetails contactOnly job={job}/>
+      <ObjectFinancialCard view={view} editHref={canEdit?`${href}?edit=pricing`:undefined} documentHref={documentsHref} wage={dayWage.cents} wageScope={dayWage.scope} wageEstimated={wageEstimated} wageMinutes={dayWage.minutes} wageCrew={dayWage.crew} wageWorkOnly={dayWage.scope==='estimate_work_only'} other={p?.other_cost_cents} dayHref={job.planned_date?`/manager/time/days/${job.planned_date}`:undefined} requests={extraRequests} rows={p?.work_rows??[]}/>
       {invoice?<div id="delivery-sheet" className="stack object-section"><JobDeliverySheet job={job} manager invoice={invoice}/></div>:!p?.non_billable&&<details id="delivery-sheet" className="detail-card object-section" open={query.show==='documents'}><summary>Saateleht {job.actual_work_time?'· olemas':'· täida'}</summary><div className="stack"><JobDeliverySheet job={job} manager invoice={invoice}/></div></details>}
-      {!invoice&&!p?.non_billable&&(isActiveJob(job)||isCompletedJob(job))&&<section className="detail-card" aria-label="Töö ja arve olek"><StartInvoiceForm jobId={id} completed={isCompletedJob(job)}/></section>}
-      <details className="detail-card object-section"><summary>Fotod ja tõendid{job.job_photos?.length?` (${job.job_photos.length})`:''}</summary><div className="top-gap"><JobPhotos manager embedded jobId={id} photos={job.job_photos??[]} /></div></details>
-      <section className="detail-card stack object-contact-card"><ObjectCardLink href={canEdit?`${href}?edit=contact`:documentsHref} label={canEdit?'Muuda kontakti ja arve andmeid':'Vaata saatelehe ja arve andmeid'} className="stack">{contact}</ObjectCardLink><SimpleJobDetails contactOnly job={job}/></section>
+      {!invoice&&!p?.non_billable&&(isActiveJob(job)||isCompletedJob(job))&&<section id="start-invoice" className="detail-card" aria-label="Töö ja arve olek"><StartInvoiceForm jobId={id} completed={isCompletedJob(job)}/></section>}
+      <details className="detail-card object-section" open={query.show==='photos'}><summary>Fotod ja tõendid{job.job_photos?.length?` (${job.job_photos.length})`:''}</summary><div className="top-gap"><JobPhotos manager embedded jobId={id} photos={job.job_photos??[]} /></div></details>
+      <section className="detail-card stack object-contact-card"><ObjectCardLink href={canEdit?`${href}?edit=contact`:documentsHref} label={canEdit?'Muuda kontakti ja arve andmeid':'Vaata saatelehe ja arve andmeid'} className="stack">{contact}</ObjectCardLink></section>
       <details className="detail-card object-section" id="more-job-actions"><summary>⋯ Muud toimingud</summary><div className="stack top-gap">
         {canEdit&&<Link className="button secondary wide" href={`${href}?edit=1`}>Muuda kõiki töö andmeid</Link>}
         {!job.actual_work_time&&<Link className="button secondary wide" href={`${href}/manage`}>Tõsta teisele päevale</Link>}
         {!job.actual_work_time&&job.planned_date&&<Link className="button secondary wide" href={`/manager/jobs/new?continue=${id}`}>+ Lisa järgmine päev</Link>}
         <Link className="button secondary wide" href={`/manager/jobs/new?copy=${id}`}>Kopeeri uueks tööks</Link>
-        {isActiveJob(job) && <form action={cancelJob}><input type="hidden" name="id" value={id} /><button className="button secondary wide">Tühista töö</button></form>}
-        <details id="delete-job"><summary>Kustuta töö</summary><p className="muted">Teised objektid ja palgatunnid säilivad. Esitatud arvega tööd ei saa kustutada.</p><DeleteJobForm action={deleteJob} jobId={id} jobName={job.object_name || job.address || 'Töö'}/></details>
+        {isActiveJob(job) && <CancelJobForm action={cancelJob} jobId={id} jobName={job.address||'Töö'}/>}
+        <details id="delete-job"><summary>Kustuta töö</summary><p className="muted">Teised objektid ja palgatunnid säilivad. Saatelehe või esitatud arvega tööd ei saa kustutada, neid saab tühistada.</p><DeleteJobForm action={deleteJob} jobId={id} jobName={job.object_name || job.address || 'Töö'}/></details>
       </div></details>
+      {progress&&<NextStep next={progress.next}/>}
     </>}
   </div>
 }

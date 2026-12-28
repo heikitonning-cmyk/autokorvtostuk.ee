@@ -19,6 +19,7 @@ export default async function DayPage({params,searchParams}:{params:Promise<{dat
     {query.saved&&<p className="alert success" role="status">Päev, objektid ja tööliste palgaarvestus on salvestatud.</p>}
     <JobNotificationFeedback query={query}/>
     {query.moved&&<p className="alert success">Töö on sellele päevale tõstetud. Varasemad palgatunnid säilisid. Kontrolli mõlema päeva meeskonda ja tööaegu ning salvesta vajalikud muudatused.</p>}
+    {typeof query.left==='string'&&validDate(query.left)&&<p className="alert danger" role="alert">Päeval {dateLabel(query.left)} ei ole enam ühtegi tööd, kuid palgatunnid jäid alles. <Link href={`/manager/time/days/${query.left}`}><u>Kontrolli vana päeva tunde</u></Link></p>}
     {clock.error&&<p className="muted">Tööliste registreeritud ajad ei ole praegu saadaval.</p>}
     <WorkDayForm key={`${data.day?.revision??0}-${data.entries.map(e=>e.updated_at).join()}`} clockRows={(clock.data??[]) as ClockDay[]} data={data} pricing={pricing} {...refs} requestId={crypto.randomUUID()}/>
   </div>
