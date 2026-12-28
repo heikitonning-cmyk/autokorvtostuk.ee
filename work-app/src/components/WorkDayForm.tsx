@@ -150,6 +150,10 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
         const worker=workers.find(w=>w.id===j.driver_employee_id)
         const paid=preview.find(w=>w.id===j.driver_employee_id)
         const actual=actualTimes.get(j.id)
+        const fixed=!actual&&!j.customer_pricing.non_billable&&j.customer_pricing.agreed_total!=null
+        const savedPricing=data.jobs.find(job=>job.id===j.id)?.customer_pricing
+        const title=actual?'Hind saatelehel':j.customer_pricing.non_billable?'Tühisõit':fixed?'Kokkuleppehind':j.customer_pricing.lift_enabled?'Hind tellijale':'Töö tõstukita'
+        const noteEditor=<label>Juhi märkused · kasutaja ei näe<textarea rows={3} maxLength={10000} value={j.manager_note} onChange={e=>updateJob(j.id,{manager_note:e.target.value})}/></label>
         let total:number|null=null
         if(actual)total=actual.totalCents??null
         else try {total=customerPrice(j.customer_pricing,j.planned_time,j.planned_end_time).total} catch {}
@@ -175,11 +179,20 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
               {submittedJobs.filter(job=>job.driver_employee_id===worker.id).length>1&&<div className="muted">Juhi tööaeg kehtib kogu päeva kohta.</div>}
             </div>}
             <label>Tööülesanne kasutajale<textarea rows={2} maxLength={2000} value={j.description} onChange={e=>updateJob(j.id,{description:e.target.value})}/></label>
-            <details><summary>{actual?'Hind saatelehel':'Transport, km ja hind tellijale'} · {total==null?'määramata':euros(total)}</summary><div className="top-gap">{actual?<CustomerPriceSummary job={{...j,actual_work_time:actual}}/>:j.customer_pricing.non_billable?<p>Tellijale 0 € · arvet ei esitata</p>:<CustomerPriceFields value={j.customer_pricing} start={j.planned_time} end={j.planned_end_time} onChange={value=>updateJob(j.id,{customer_pricing:value})}/>}</div></details>
-            <details><summary>Kontakt, maksja ja juhi märkused</summary><div className="stack top-gap">
+            <details open={!actual&&!savedPricing?.non_billable&&savedPricing?.agreed_total!=null}>
+              <summary>{title} · {total==null?'määramata':euros(total)}</summary>
+              <div className="top-gap">
+                {actual?<CustomerPriceSummary job={{...j,actual_work_time:actual}}/>:
+                  j.customer_pricing.non_billable?<p>Tellijale 0 € · arvet ei esitata</p>:
+                  <CustomerPriceFields value={j.customer_pricing} start={j.planned_time} end={j.planned_end_time}
+                    note={j.manager_note} description={j.description} noteEditor={noteEditor}
+                    onChange={value=>updateJob(j.id,{customer_pricing:value})}/>}
+              </div>
+            </details>
+            <details><summary>{fixed?'Kontakt ja maksja':'Kontakt, maksja ja juhi märkused'}</summary><div className="stack top-gap">
               <label>Tellija telefon<input type="tel" maxLength={50} value={j.contact_phone} onChange={e=>updateJob(j.id,{contact_phone:e.target.value})}/></label>
               <label>Arve saaja / maksja<input maxLength={200} value={j.payer_name} onChange={e=>updateJob(j.id,{payer_name:e.target.value})}/></label>
-              <label>Juhi märkused · kasutaja ei näe<textarea rows={3} maxLength={10000} value={j.manager_note} onChange={e=>updateJob(j.id,{manager_note:e.target.value})}/></label>
+              {!fixed&&noteEditor}
             </div></details>
             <details><summary>Takistus ja muud toimingud</summary><div className="stack top-gap">
               <label className="check-row"><input type="checkbox" checked={j.customer_pricing.non_billable===true} onChange={e=>updateJob(j.id,{customer_pricing:{...j.customer_pricing,non_billable:e.target.checked}})}/>Tööd teha ei saanud / takistus</label>

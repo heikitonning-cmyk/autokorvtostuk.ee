@@ -1,5 +1,8 @@
 'use client'
 import Link from 'next/link'
+import type { ReactNode } from 'react'
+import { AgreedPriceDetails } from './AgreedPriceDetails'
+import { HourlyPriceRows } from './CustomerPriceSummary'
 import { customerPrice, type CustomerPricing } from '@/lib/customer-pricing'
 import { euros, hours } from '@/lib/payroll'
 
@@ -9,12 +12,15 @@ function MoneyInput({label,value,onChange,optional=false,signed=false}:{label:st
 function MinutesInput({label,value,onChange,optional=false}:{label:string;value:number|null;onChange:(value:number|null)=>void;optional?:boolean}) {
   return <label>{label}<input type="number" min={optional?1:0} max={1440} step={1} required={!optional} placeholder={optional?'Objekti tööaja järgi':''} value={value??''} onChange={e=>onChange(e.target.value===''?null:Number(e.target.value))}/></label>
 }
-export function CustomerPriceFields({value:p,start,end,onChange}:{value:CustomerPricing;start:string;end:string;onChange:(p:CustomerPricing)=>void}) {
+export function CustomerPriceFields({value:p,start,end,onChange,note,description,noteEditor}:{
+  value:CustomerPricing;start:string;end:string;onChange:(p:CustomerPricing)=>void
+  note:string;description:string;noteEditor:ReactNode
+}) {
   const change=(patch:Partial<CustomerPricing>)=>onChange({...p,...patch})
   let price:ReturnType<typeof customerPrice>|undefined,error=''
   try {price=customerPrice(p,start,end)} catch(e){error=(e as Error).message}
-  return <section className="customer-price stack" aria-label="Objekti hind tellijale">
-    <div className="day-team-heading"><div><h3>Hind tellijale</h3><small>{price?.actualMinutes!=null?`Tööaeg ${hours(price.actualMinutes)}`:'Tööaja jaoks sisesta algus ja lõpp'}</small></div><strong className="customer-price-total" aria-live="polite">{price?.total!=null?euros(price.total):'Hind määramata'}</strong></div>
+  const fixed=p.agreed_total!=null
+  const rates=<div className="stack">
     <div className="customer-charge-row"><label className="check-row"><input type="checkbox" checked={p.lift_enabled} onChange={e=>change({lift_enabled:e.target.checked})}/>{p.driver_rate===0?'Tõstuk koos juhiga':'Tõstuk'} <small>{euros(p.lift_rate)}/h</small></label><strong>{euros(price?.lift??0)}</strong></div>
     {p.driver_rate>0&&<div className="customer-charge-row"><span>Juht · {euros(p.driver_rate)}/h</span><strong>{euros(price?.driver??0)}</strong></div>}
     <div className="customer-charge-row"><label className="check-row"><input type="checkbox" checked={p.operator_work} onChange={e=>change({operator_work:e.target.checked})}/>Juht teeb töö <small>+{euros(p.operator_rate)}/h</small></label><strong>{euros(price?.operator??0)}</strong></div>
@@ -29,17 +35,41 @@ export function CustomerPriceFields({value:p,start,end,onChange}:{value:Customer
     {!!price?.distance&&<div className="customer-charge-row"><small>Transport {p.km} km</small><strong>{euros(price.distance)}</strong></div>}
     {!!p.adjustment&&<div className="customer-charge-row"><small>Hinnakorrektsioon</small><strong>{euros(p.adjustment)}</strong></div>}
     {price?.calculated!=null&&price.minimumTopUp>0&&<div className="customer-charge-row"><small>Miinimumtasu täitmine ({euros(p.minimum)})</small><strong>+{euros(price.minimumTopUp)}</strong></div>}
-    {p.agreed_total!==null&&<p className="customer-agreement">Kokkulepitud lõpphind {euros(p.agreed_total)}{price?.calculated!=null?` · tundide järgi ${euros(price.calculated)}`:''}</p>}
-    <MoneyInput label="Kokkulepitud päeva- / lõpphind, € (tühi = tunnipõhine)" optional value={p.agreed_total} onChange={v=>change({agreed_total:v})}/>
     <details><summary>Muuda selle objekti hindu ja arvestust</summary><div className="stack top-gap">
       <div className="form-grid two"><MoneyInput label="Tõstuk, €/h" value={p.lift_rate} onChange={v=>change({lift_rate:v as number})}/><MoneyInput label="Juhi eraldi tasu, €/h" value={p.driver_rate} onChange={v=>change({driver_rate:v as number})}/><MoneyInput label="Juht teeb töö, lisatasu €/h" value={p.operator_rate} onChange={v=>change({operator_rate:v as number})}/><MoneyInput label="Abiline, €/h inimese kohta" value={p.helper_rate} onChange={v=>change({helper_rate:v as number})}/><MoneyInput label="Kogu tellimuse miinimumtasu, €" value={p.minimum} onChange={v=>change({minimum:v as number})}/><MinutesInput label="Arvestatav aeg, min" value={p.billed_minutes} optional onChange={v=>change({billed_minutes:v})}/></div>
       <small className="muted">Juhi eraldi tasu 0 € tähendab, et juht on tõstuki hinnas. Tühi arvestatav aeg kasutab objekti algust ja lõppu.</small>
       <div className="form-grid two"><MinutesInput label="Juhi tehtava töö aeg, min" optional value={p.operator_minutes} onChange={v=>change({operator_minutes:v})}/><MinutesInput label="Iga abilise tööaeg, min" optional value={p.helper_minutes} onChange={v=>change({helper_minutes:v})}/></div>
-      
-      {p.agreed_total!==null&&<button className="text-button" type="button" onClick={()=>change({agreed_total:null})}>Arvuta hind tundide järgi</button>}
       <small className="muted">Siinsed hinnad kehtivad ainult sellele objektile. <Link href="/manager/settings" target="_blank">Ava üldhinnad</Link></small>
     </div></details>
     <details><summary>Sõit ja hinnakorrektsioon</summary><div className="form-grid two top-gap"><MinutesInput label="Sõiduaeg, min" value={p.drive_minutes} onChange={v=>change({drive_minutes:v as number})}/><MoneyInput label="Sõit, €/h" value={p.drive_rate} onChange={v=>change({drive_rate:v as number})}/><MoneyInput label="Kilomeetrihind, €/km" value={p.km_rate} onChange={v=>change({km_rate:v as number})}/><MoneyInput signed label="Lisatasu / soodustus, €" value={p.adjustment} onChange={v=>change({adjustment:v as number})}/></div></details>
+  </div>
+  return <section className="customer-price stack" aria-label="Objekti hind tellijale">
+    <div className="day-team-heading">
+      <div>
+        <h3>{fixed?'Kokkuleppehind':'Hind tellijale'}</h3>
+        <small>{fixed?(p.lift_enabled?'Töö tõstukiga':'Töö tõstukita'):price?.actualMinutes!=null?`Tööaeg ${hours(price.actualMinutes)}`:'Tööaja jaoks sisesta algus ja lõpp'}</small>
+      </div>
+      <strong className="customer-price-total" aria-live="polite">{price?.total!=null?euros(price.total):'Hind määramata'}</strong>
+    </div>
+    {fixed&&price?.total!=null&&<AgreedPriceDetails amount={price.total} note={note} description={description}/>}
+    {!fixed&&!p.lift_enabled&&price&&<HourlyPriceRows pricing={p} result={price}/>}
+    <details>
+      <summary>{fixed?'Muuda hinda ja jaotust':'Sisesta kokkuleppehind'}</summary>
+      <div className="stack top-gap">
+        <MoneyInput label="Kokkuleppehind tellijale, €" optional value={p.agreed_total} onChange={v=>change({agreed_total:v})}/>
+        <small>Tühi hinnaväli taastab tunnipõhise arvestuse.</small>
+        {fixed&&<>
+          {noteEditor}
+          <small>Kirjuta iga töö ja hind eraldi reale, näiteks „Katuseparandus 90 €“. Jaotus ilmub, kui ridade summa võrdub kokkuleppehinnaga. Märkus hinda ei muuda.</small>
+          <button className="text-button" type="button" onClick={()=>change({agreed_total:null})}>Arvuta hind tundide järgi</button>
+        </>}
+      </div>
+    </details>
+    {fixed||!p.lift_enabled?<details>
+      <summary>{fixed?'Tunnihinnad ja sõit':'Muuda tunnihindu, tõstukit ja sõitu'}</summary>
+      {fixed&&<p className="muted">Need seaded mõjutavad saatelehe arvutust. Tööplaani kokkuleppehind jääb samaks.</p>}
+      <div className="top-gap">{rates}</div>
+    </details>:rates}
     {error&&<p className="error-text" role="alert">{error}</p>}
   </section>
 }

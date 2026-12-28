@@ -155,3 +155,11 @@ a.metric-card:focus-visible,a.attention-card:focus-visible,a.capacity-chip:focus
 
 .day-page .payroll-dates label,.day-page .payroll-dates input{min-width:0;width:100%;box-sizing:border-box}
 .day-page .payroll-dates input[type=date]{appearance:none;-webkit-appearance:none;padding-inline:5px}
+
+.agreement-details{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;overflow-wrap:anywhere}
+.agreement-details .customer-charge-row{padding:10px 0;border-top:1px solid #d9e9df;align-items:baseline}
+.agreement-details .customer-charge-row:last-child{padding-bottom:0}
+.agreement-details .customer-charge-row span::first-letter{text-transform:uppercase}
+.agreement-details .agreement-description,.agreement-extras{font-size:14px;line-height:1.45;white-space:pre-line}
+.agreement-extras{border-left:3px solid #55816c;padding:2px 0 2px 10px}
+.agreement-details .customer-agreement{line-height:1.45;color:#664400}
