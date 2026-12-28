@@ -33,7 +33,7 @@ export function calculateJobEstimate(job: any, input: PriceInput, settings: Pric
 
 export function calculatePrice(input: PriceInput, settings: PriceSettings): PriceBreakdown {
   const lift = money(Math.max(0, input.liftHours) * settings.hourlyRate)
-  const drive = money(Math.max(0, input.driveHours) * settings.driveHourlyRate)
+  const drive = input.km > 0 ? 0 : money(Math.max(0, input.driveHours) * settings.driveHourlyRate)
   const distance = money(Math.max(0, input.km) * settings.kmRate)
   const helper = money(Math.max(0, input.helperHours) * settings.helperHourlyRate)
   const operatorWork = input.operatorDoesWork

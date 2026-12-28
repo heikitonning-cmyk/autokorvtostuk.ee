@@ -12,7 +12,7 @@ test('70-minute appointment shows actual time, minimum and optional labour indep
 test('special rates, separate driver, hours and fixed agreement override only this object',()=>{
   const p={...defaultCustomerPricing(settings),lift_rate:4000,driver_rate:1000,minimum:0,operator_work:true,operator_minutes:60,helper_count:2,helper_minutes:30,billed_minutes:120,drive_minutes:30,km:12.5,adjustment:-500}
   const result=customerPrice(p,'09:30','10:40')
-  assert.equal(result.actualMinutes,70);assert.equal(result.minutes,120);assert.equal(result.total,18000)
+  assert.equal(result.actualMinutes,70);assert.equal(result.minutes,120);assert.equal(result.total,15750) // km asendab 30 min sõitu
   assert.equal(customerPrice({...p,agreed_total:15000},'09:30','10:40').total,15000)
   assert.equal(defaultCustomerPricing(settings).lift_rate,4500)
 })

@@ -62,3 +62,13 @@ test('töölise kuupäevata tööde palgahinnang: juht sõiduga, meeskond töö 
  assert.equal(employeeUndatedWage({...team,planned_date:'2031-01-01'},sten,S),null)
  assert.equal(employeeUndatedWage({...team,customer_pricing:P({team_ids:[]})},sten,S),null)
 })
+test('transport: kilomeetrid asendavad Tallinna sõiduaja, mitte ei lisandu',async()=>{
+ const {customerPrice}=await import('./customer-pricing.ts')
+ const {calculatePrice}=await import('./pricing.ts')
+ const both=customerPrice(P({drive_minutes:60,km:40}),'09:00','12:00'),km=customerPrice(P({drive_minutes:0,km:40}),'09:00','12:00')
+ assert.equal(both.drive,0);assert.equal(both.total,km.total)
+ assert.ok(customerPrice(P({drive_minutes:60,km:0}),'09:00','12:00').drive>0)
+ const s={hourlyRate:45,minimumOrder:90,driveHourlyRate:45,kmRate:1,helperHourlyRate:35,operatorWorkHourlyRate:15} as any
+ const legacy=calculatePrice({liftHours:3,driveHours:1,km:40,helperHours:0,adjustment:0,operatorDoesWork:false},s)
+ assert.equal(legacy.drive,0);assert.equal(legacy.total,135+40)
+})

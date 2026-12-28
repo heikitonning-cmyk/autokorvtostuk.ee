@@ -14,7 +14,7 @@ test('customer pricing persists with the paid day without changing wage calculat
       add column operator_does_work boolean not null default false,add column operator_work_surcharge numeric,
       add column operator_work_hourly_rate numeric,add column manual_adjustment numeric not null default 0;`)
   await db.exec(readFileSync(new URL('../supabase/migrations/20261116142342_object_customer_pricing.sql',import.meta.url),'utf8'))
-  for(const migration of ['20261119062940_job_invoice_tracking.sql','20261119100742_invoice_payer_name.sql','20261119101331_job_payer_to_invoice.sql']) {
+  for(const migration of ['20261119062940_job_invoice_tracking.sql','20261119100742_invoice_payer_name.sql','20261119101331_job_payer_to_invoice.sql','20261229120000_transport_no_double_charge.sql']) {
     await db.exec(readFileSync(new URL('../supabase/migrations/'+migration,import.meta.url),'utf8'))
   }
   await login(manager)

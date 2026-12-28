@@ -21,13 +21,13 @@ test('all pricing components are calculated separately', () => {
   const result = calculatePrice({ liftHours: 3, driveHours: 1, km: 20, helperHours: 2, adjustment: 10 }, settings)
   assert.deepEqual(result, {
     lift: 135,
-    drive: 45,
+    drive: 0, // km asendab Tallinna sõidu
     distance: 20,
     helper: 70,
     operatorWork: 0,
     adjustment: 10,
-    subtotal: 280,
-    total: 280,
+    subtotal: 235,
+    total: 235,
   })
 })
 
