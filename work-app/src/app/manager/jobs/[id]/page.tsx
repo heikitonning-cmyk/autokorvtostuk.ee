@@ -22,7 +22,7 @@ import {jobProgress} from '@/lib/object-progress'
 import {JobSteps,NextStep} from '@/components/JobProgress'
 import {CancelJobForm} from '@/components/CancelJobForm'
 import { objectPriceView,editSection,photoContactEmail } from '@/lib/object-card'
-import { hours } from '@/lib/payroll'
+import { hours, clock } from '@/lib/payroll'
 import { DeleteJobForm } from '@/components/DeleteJobForm'
 
 export default async function JobPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -35,7 +35,10 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   const [dayData,refs,pricing]=await Promise.all([job.planned_date?getWorkDay(job.planned_date):Promise.resolve(null),getDispatchReferences(),getPricingSettings()])
   const formData=dayData?{...dayData,jobs:[...dayData.jobs].sort((a,b)=>a.id===id?-1:b.id===id?1:0)}:{date:'',day:null,jobs:[job],entries:[]}
   const canEdit=!job.actual_work_time&&job.status!=='tuhistatud'&&(!invoice||invoice.status==='draft')
-  const section=canEdit?editSection(query.edit):null
+  // Aegu saab kiiresti muuta ka pärast saatelehte: töö aeg on siis lukus, tööliste palgatunnid mitte.
+  const timesEditable=!!job.planned_date&&job.status!=='tuhistatud'&&!job.continuation_root_id
+  const requested=editSection(query.edit)
+  const section=requested==='times'?(timesEditable?'times':null):canEdit?requested:null
   const editing=section!==null
   const extraRequests=await getJobExtraRequests(id)
   const p=job.customer_pricing
@@ -52,7 +55,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   const href=`/manager/jobs/${id}`
   const documentsHref=`${href}?show=documents#delivery-sheet`
   const label=objectStage(job,invoice)
-  const title=section==='pricing'?'Muuda hinda ja tööridu':section==='contact'?'Muuda kontakti ja arve andmeid':'Muuda töö andmeid'
+  const title=section==='times'?'Muuda aegu':section==='pricing'?'Muuda hinda ja tööridu':section==='contact'?'Muuda kontakti ja arve andmeid':'Muuda töö andmeid'
   const overview=<>
     <div className="row-between"><span className="object-stage">{label}</span>{p?.lift_enabled===false?<small>Tõstukita</small>:<small>Tõstukiga</small>}</div>
     <h1>{job.address||'Töö'}</h1>
@@ -80,6 +83,12 @@ export default async function JobPage({ params, searchParams }: { params: Promis
     {query.error && <div role="alert" className="alert danger">{query.error==='delete-detail'&&typeof query.message==='string'?query.message:query.error==='delete-sheet'?'Saatelehega tööd ei kustutata, et allkiri ja saateleht säiliksid. Vajadusel tühista töö.':query.error==='delete-invoice'?'Tööga on seotud arve. Seda tööd ei saa jäädavalt kustutada; vajadusel tühista töö.':'Toiming ebaõnnestus. Proovi uuesti.'}</div>}
     {editing?<><section className="object-overview stack"><h1>{title}</h1><p>{job.address}</p></section><WorkDayForm key={`${section}-${job.updated_at}-${dayData?.day?.revision??0}-${dayData?.entries.map(e=>e.updated_at).join()??''}`} data={formData} waitingJob={!job.planned_date?job:undefined} focusJobId={id} section={section} contactEmailDefault={contactMail.recipient} extraRequests={extraRequests} pricing={pricing} {...refs} requestId={crypto.randomUUID()}/></>:<>
       <section className="object-overview stack">{canEdit?<ObjectCardLink href={`${href}?edit=work`} label="Muuda töö andmeid, aega ja meeskonda" className="stack">{overview}</ObjectCardLink>:overview}</section>
+      {timesEditable&&<section className="detail-card quick-times-card"><ObjectCardLink href={`${href}?edit=times`} label="Muuda töö ja tööliste algus- ja lõpuaega" className="stack">
+        <div className="day-team-heading"><h2>Ajad</h2><span className="object-card-edit">Muuda ✎</span></div>
+        <div className="customer-charge-row"><span>Töö</span><strong>{job.actual_work_time?`${job.actual_work_time.start}–${job.actual_work_time.end}`:job.planned_time?`${job.planned_time.slice(0,5)}–${job.planned_end_time?.slice(0,5)??'—'}`:'Määramata'}</strong></div>
+        {(dayData?.entries??[]).map(e=><div key={e.id} className="customer-charge-row"><span>{refs.employees.find(x=>x.id===e.employee_id)?.name??'Tööline'}</span><strong>{clock(e.start_minute)}–{e.end_minute===null?'…':clock(e.end_minute)}{e.paid_minutes!=null?` · ${hours(e.paid_minutes)}`:''}</strong></div>)}
+        {!dayData?.entries.length&&<small className="muted">Tööliste aegu pole veel sisestatud.</small>}
+      </ObjectCardLink></section>}
       {progress&&<JobSteps steps={progress.steps}/>}
       <SimpleJobDetails contactOnly job={job}/>
       <ObjectFinancialCard view={view} editHref={canEdit?`${href}?edit=pricing`:undefined} documentHref={documentsHref} wage={dayWage.cents} wageScope={dayWage.scope} wageEstimated={wageEstimated} wageMinutes={dayWage.minutes} wageCrew={dayWage.crew} wageWorkOnly={dayWage.scope==='estimate_work_only'} other={p?.other_cost_cents} dayHref={job.planned_date?`/manager/time/days/${job.planned_date}`:undefined} requests={extraRequests} rows={p?.work_rows??[]}/>

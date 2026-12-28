@@ -47,3 +47,8 @@ test('kodulehe hinnakiri: uuel tõstukitööl on Tallinna 1 h sõit',()=>{
  assert.equal(transportNotice(job,{transport:'city',km:0}),'')
  assert.equal(deliverySnapshot(job,S,{...sheetDefaults(job),withoutSignature:true}).total,13500)
 })
+test('kiire aegade muutmine: "times" avab ainult ajad',async()=>{
+ const {editSection,editSectionVisibility}=await import('./object-card.ts')
+ assert.equal(editSection('times'),'times')
+ assert.deepEqual(editSectionVisibility('times'),{work:false,pricing:false,contact:false})
+})

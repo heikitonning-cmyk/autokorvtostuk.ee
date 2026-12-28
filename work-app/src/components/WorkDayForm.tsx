@@ -169,7 +169,22 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
         })}
         <small>Tegelik kinnitatud lõpp uuendab palgaarvestust automaatselt. Hinnanguline lõpp ja vastuolulised kirjed vajavad kontrolli. Varasem paus säilib ja jätkamiste vahelised pausid lisanduvad; aega saab parandada.</small>
       </section>}
-      {jobs.filter(j=>!focusJobId||j.id===focusJobId).map((j,index)=>{
+      {section==='times'&&(()=>{
+        const j=jobs.find(x=>x.id===focusJobId);if(!j)return null
+        const actual=actualTimes.get(j.id)
+        return <section className="form-card stack quick-times">
+          <h2>Töö algus ja lõpp</h2>
+          <div className="form-grid two"><label>Algus<input type="time" aria-label="Töö algus" readOnly={!!actual} value={actual?.start??j.planned_time} onChange={e=>updateJob(j.id,{planned_time:e.target.value})}/></label><label>Lõpp<input type="time" aria-label="Töö lõpp" readOnly={!!actual} value={actual?.end??j.planned_end_time} onChange={e=>updateJob(j.id,{planned_end_time:e.target.value})}/></label></div>
+          {actual&&<small className="muted">Töö aeg on allkirjastatud saatelehel lukus. Tööliste aegu saab muuta.</small>}
+          <h2>Tööliste ajad</h2>
+          {workers.length?workers.map(w=>{const v=w.override?w:shared,pay=preview.find(p=>p.id===w.id);return <div key={w.id} className="quick-worker stack">
+            <div className="day-team-heading"><strong>{workerName(w)}</strong>{pay&&<span>{hours(pay.minutes)} · {euros(pay.cents)}</span>}</div>
+            <TimeInputs prefix="Tööaja" value={v} onChange={value=>manualTime(w,value)}/>
+          </div>}):<p className="muted">Sellel päeval ei ole tööliste aegu. Lisa meeskond töö andmetes.</p>}
+          {jobs.length>1&&<small className="muted">Tööliste aeg kehtib kogu päeva kohta (sel päeval {jobs.length} objekti).</small>}
+        </section>
+      })()}
+      {(section==='times'?[]:jobs.filter(j=>!focusJobId||j.id===focusJobId)).map((j,index)=>{
         const worker=workers.find(w=>w.id===j.driver_employee_id)
         const paid=preview.find(w=>w.id===j.driver_employee_id)
         const actual=actualTimes.get(j.id)
@@ -272,7 +287,7 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
         {focusJobId&&!waitingJob&&!detailsOnly&&<small><Link href={`/manager/time/days/${data.date}`}>Palgatunnid ja tööpäeva andmed</Link></small>}
         {running.length>0&&<p className="alert danger">Lõpeta esmalt käimasolevad tööajad palgaarvestuses.</p>}
         {(state.error||localError||pricingError||error)&&<p className="alert danger" role="alert">{state.error||localError||pricingError||error}</p>}
-        <div className={section&&section!=='all'?'stack':'form-grid two'}><button type="submit" name="saveMode" value="save" className={section&&section!=='all'?'button primary':'button secondary'} disabled={pending||!!error||!!pricingError||!!running.length}>{pending?'Salvestan…':waiting?'Salvesta ootele':'Salvesta'}</button>{(!section||section==='all'||section==='work')&&<button type="submit" name="saveMode" value="send" className="button primary" disabled={pending||!!error||!!pricingError||!!running.length||!submittedJobs.length}>{pending?'Palun oota…':'Salvesta ja saada'}</button>}</div>
+        <div className={section&&section!=='all'?'stack':'form-grid two'}><button type="submit" name="saveMode" value="save" className={section&&section!=='all'?'button primary wide':'button secondary'} disabled={pending||!!error||!!pricingError||!!running.length}>{pending?'Salvestan…':waiting?'Salvesta ootele':'Salvesta'}</button>{(!section||section==='all'||section==='work')&&<button type="submit" name="saveMode" value="send" className="button primary" disabled={pending||!!error||!!pricingError||!!running.length||!submittedJobs.length}>{pending?'Palun oota…':'Salvesta ja saada'}</button>}</div>
         {(!section||section==='all'||section==='work')&&<small className="muted">Saada valitud töö(de) määratud juhile e-kirjaga tööinfo. Tavaline salvestamine kirja ei saada.</small>}
         <Link href={focusJobId?`/manager/jobs/${focusJobId}`:"/manager"} className="button secondary wide">Tagasi</Link>
       </section>
