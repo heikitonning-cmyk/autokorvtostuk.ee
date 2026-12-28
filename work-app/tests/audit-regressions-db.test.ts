@@ -77,3 +77,23 @@ test('auditi leiud jäävad parandatuks',async t=>{
   assert.ok(r.day?.ended_at)
  })
 })
+
+test('juhi otsused: tööline ei loe teiste tööde hindu, saatelehte ei kustutata',async t=>{
+ const {db}=await createDatabase();t.after(()=>db.close())
+ const s=await seed(db)
+ const q=async(sql:string,p:unknown[]=[])=>(await db.query<any>(sql,p)).rows
+ const login=(id:string)=>db.exec(`reset role;select set_config('request.jwt.claim.sub','${id}',false);set role authenticated`)
+ await login(ids.worker)
+ const own=(await q('select id from jobs')).map((r:any)=>r.id).sort()
+ assert.deepEqual(own,[ids.job(4),ids.job(6)].sort(),'otse ainult oma meeskonna tööd')
+ const plan=await q('select * from worker_plan()')
+ assert.ok(plan.length>=6,'tööplaanis on kõik tööd')
+ for(const j of plan){
+  assert.deepEqual(Object.keys(j.customer_pricing).sort(),['lift_enabled','team_ids'],'hinda ega kulusid tööplaanis ei ole')
+  if(!j.is_mine){assert.equal(j.contact_phone,null);assert.equal(j.customer,null)}
+ }
+ assert.equal((await q('select count(*)::int n from job_delivery_sheets'))[0].n,0,'teiste tööde saatelehti ei näe')
+ await login(ids.manager)
+ await assert.rejects(q('select delete_job_with_sheet($1,true)',[ids.job(7)]),/delete-sheet/)
+ assert.equal((await q('select count(*)::int n from job_delivery_sheets'))[0].n,1)
+})

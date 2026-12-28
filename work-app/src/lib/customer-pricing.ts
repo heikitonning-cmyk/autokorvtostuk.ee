@@ -26,6 +26,8 @@ export function defaultCustomerPricing(settings:PriceSettings):CustomerPricing {
     operator_minutes:null,helper_minutes:null,drive_minutes:0,drive_rate:cents(settings.driveHourlyRate),km:0,
     km_rate:cents(settings.kmRate),adjustment:0,agreed_total:null}
 }
+/** Uus tõstukitöö kodulehe hinnakirja järgi: Tallinna piires lisandub 1 tund sõiduaega. Vanu hindu ei muuda. */
+export function newJobPricing(settings:PriceSettings):CustomerPricing {return {...defaultCustomerPricing(settings),drive_minutes:60}}
 export function initialCustomerPricing(job:PricingJob,settings:PriceSettings):CustomerPricing {
   if(job.customer_pricing) return {...job.customer_pricing}
   const p=defaultCustomerPricing({...settings,...job.price_snapshot_json})

@@ -33,7 +33,7 @@ test('manager can permanently delete a whole job from its detail page', () => {
   assert.match(actions, /export async function deleteJob\(/)
   assert.match(actions, /requireUser\('manager'\)/)
   assert.match(actions, /rpc\('delete_job_with_sheet'/)
-  assert.match(actions, /p_delete_sheet:formData\.get\('deleteSheet'\)==='on'/)
+  assert.match(actions, /p_delete_sheet:false/)
   assert.match(detail, /deleteJob/)
   assert.match(detail, /DeleteJobForm/)
   assert.match(readFileSync(new URL('../components/DeleteJobForm.tsx', import.meta.url), 'utf8'), /Kustuta töö jäädavalt/)

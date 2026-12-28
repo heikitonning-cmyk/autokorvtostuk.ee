@@ -72,7 +72,7 @@ export function transportNotice(job:SheetJob,input:Pick<SheetInput,'transport'|'
   const p=job.customer_pricing
   if(!p||p.non_billable||billingMode(p)==='fixed') return ''
   const planned=p.km>0?'km':p.drive_minutes>0?'city':'free'
-  if(planned==='free'&&input.transport!=='free') return 'Plaanitud hinnas transporditasu ei olnud. Vali „Tasuta transport”, kui seda ei lepitud kokku.'
+  if(planned==='free'&&input.transport!=='free') return 'Selle objekti plaanis transporti ei olnud. Kodulehe hinnakirja järgi lisandub Tallinnas 1 tund sõitu ja väljaspool Tallinna 1 €/km. Vali „Tasuta”, kui lepiti kokku teisiti.'
   if(planned!=='free'&&input.transport==='free') return 'Plaanitud hinnas oli transporditasu, saatelehel praegu ei ole.'
   if(planned==='km'&&input.transport==='km'&&input.km!==p.km) return `Plaanis oli ${p.km.toLocaleString('et-EE')} km.`
   return ''

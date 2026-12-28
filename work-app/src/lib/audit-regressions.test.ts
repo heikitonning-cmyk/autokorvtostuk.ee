@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {defaultCustomerPricing} from './customer-pricing.ts'
+import {defaultCustomerPricing,newJobPricing} from './customer-pricing.ts'
 import {deliverySnapshot,sheetDefaults,transportNotice} from './delivery-sheet.ts'
 import {rowAmount} from './object-workflow.ts'
 import {initialWorkers} from './work-days.ts'
@@ -40,4 +40,10 @@ test('töövoo järgmine samm',()=>{
  assert.equal(jobProgress({...base,actual_work_time:{}},{status:'draft'})?.next?.label,'Kontrolli ja saada arve')
  assert.equal(jobProgress({...base,status:'completed',actual_work_time:{}},{status:'paid'})?.next,null)
  assert.equal(jobProgress({...base,status:'tuhistatud'},null),null)
+})
+test('kodulehe hinnakiri: uuel tõstukitööl on Tallinna 1 h sõit',()=>{
+ const p=newJobPricing(S);assert.equal(p.drive_minutes,60);assert.equal(defaultCustomerPricing(S).drive_minutes,0)
+ const job={id:'j',planned_date:'2031-01-05',planned_time:'10:00',planned_end_time:'12:00',payer_name:'N',customer_pricing:p}
+ assert.equal(transportNotice(job,{transport:'city',km:0}),'')
+ assert.equal(deliverySnapshot(job,S,{...sheetDefaults(job),withoutSignature:true}).total,13500)
 })

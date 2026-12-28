@@ -1,5 +1,5 @@
 import { agreementDisplay } from './agreement-display.ts'
-import { defaultCustomerPricing, type CustomerPricing } from './customer-pricing.ts'
+import { defaultCustomerPricing, newJobPricing, type CustomerPricing } from './customer-pricing.ts'
 import type { PriceSettings } from './domain.ts'
 
 export type BillingMode='fixed'|'hourly'
@@ -58,7 +58,7 @@ export function continuationPricing(p:CustomerPricing):CustomerPricing {
 export function priceTemplate(settings:PriceSettings,template:JobTemplate):CustomerPricing {
   const base=defaultCustomerPricing(settings)
   if(template==='no_lift')return withWorkRows({...base,lift_enabled:false,minimum:0,drive_minutes:0,km:0},'fixed',[])
-  return withWorkRows({...base,operator_work:template==='lift_work'},'hourly',[])
+  return withWorkRows({...newJobPricing(settings),operator_work:template==='lift_work'},'hourly',[])
 }
 export function jobCrew(p:CustomerPricing|undefined|null,driver:string|null|undefined){return [...new Set([...(p?.team_ids??[]),...(driver?[driver]:[])])]}
 export function objectStage(job:{status:string;planned_date?:string|null;customer_pricing?:CustomerPricing|null},invoice?:{status:string}|null){

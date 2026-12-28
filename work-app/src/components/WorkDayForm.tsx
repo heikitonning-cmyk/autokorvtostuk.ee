@@ -11,7 +11,7 @@ import {editSectionVisibility,planningPrice,type ObjectEditSection} from '@/lib/
 import { CustomerPriceSummary } from '@/components/CustomerPriceSummary'
 import { CustomerPriceFields } from '@/components/CustomerPriceFields'
 import { billingMode, continuationPricing, duplicatePricing, editableWorkRows, withWorkRows, jobCrew, priceTemplate, type JobTemplate,type ExtraRequest } from '@/lib/object-workflow'
-import { customerPrice, defaultCustomerPricing, initialCustomerPricing, type CustomerPricing } from '@/lib/customer-pricing'
+import { customerPrice, newJobPricing as defaultCustomerPricing, initialCustomerPricing, type CustomerPricing } from '@/lib/customer-pricing'
 import { startTransition, useActionState, useState } from 'react'
 import {waitingJobForecast} from '@/lib/waiting-forecast'
 import { saveWorkDay } from '@/app/manager/time/day-actions'

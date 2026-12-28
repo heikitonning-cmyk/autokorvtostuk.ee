@@ -200,7 +200,7 @@ export async function deleteJob(formData: FormData) {
     .eq('job_id', id)
   if (photosError) redirect(`/manager/jobs/${id}?error=delete-job`)
 
-  const { error } = await supabase.rpc('delete_job_with_sheet',{p_job_id:id,p_delete_sheet:formData.get('deleteSheet')==='on'})
+  const { error } = await supabase.rpc('delete_job_with_sheet',{p_job_id:id,p_delete_sheet:false})
   if (error) {
     const reason=['delete-invoice','delete-sheet'].includes(error.message)?error.message:error.code==='23514'?'delete-detail&message='+encodeURIComponent(error.message):'delete-job'
     redirect(`/manager/jobs/${id}?error=${reason}`)

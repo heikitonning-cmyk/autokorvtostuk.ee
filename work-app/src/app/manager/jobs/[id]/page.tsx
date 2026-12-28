@@ -77,7 +77,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
     <Link className="back-link" href={editing?href:'/manager'}>{editing?'← Objekti juurde':'← Tööde juurde'}</Link>
     {query.saved && <div className="alert success">Töö salvestatud.</div>}
     <JobNotificationFeedback query={query}/>
-    {query.error && <div role="alert" className="alert danger">{query.error==='delete-detail'&&typeof query.message==='string'?query.message:query.error==='delete-sheet'?'Tööl on allkirjastatud saateleht. Proovitöö eemaldamiseks märgi kustutamise juures ka saatelehe ja allkirja kustutamine.':query.error==='delete-invoice'?'Tööga on seotud arve. Seda tööd ei saa jäädavalt kustutada; vajadusel tühista töö.':'Toiming ebaõnnestus. Proovi uuesti.'}</div>}
+    {query.error && <div role="alert" className="alert danger">{query.error==='delete-detail'&&typeof query.message==='string'?query.message:query.error==='delete-sheet'?'Saatelehega tööd ei kustutata, et allkiri ja saateleht säiliksid. Vajadusel tühista töö.':query.error==='delete-invoice'?'Tööga on seotud arve. Seda tööd ei saa jäädavalt kustutada; vajadusel tühista töö.':'Toiming ebaõnnestus. Proovi uuesti.'}</div>}
     {editing?<><section className="object-overview stack"><h1>{title}</h1><p>{job.address}</p></section><WorkDayForm key={`${section}-${job.updated_at}-${dayData?.day?.revision??0}-${dayData?.entries.map(e=>e.updated_at).join()??''}`} data={formData} waitingJob={!job.planned_date?job:undefined} focusJobId={id} section={section} contactEmailDefault={contactMail.recipient} extraRequests={extraRequests} pricing={pricing} {...refs} requestId={crypto.randomUUID()}/></>:<>
       <section className="object-overview stack">{canEdit?<ObjectCardLink href={`${href}?edit=work`} label="Muuda töö andmeid, aega ja meeskonda" className="stack">{overview}</ObjectCardLink>:overview}</section>
       {progress&&<JobSteps steps={progress.steps}/>}
@@ -93,7 +93,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
         {!job.actual_work_time&&job.planned_date&&<Link className="button secondary wide" href={`/manager/jobs/new?continue=${id}`}>+ Lisa järgmine päev</Link>}
         <Link className="button secondary wide" href={`/manager/jobs/new?copy=${id}`}>Kopeeri uueks tööks</Link>
         {isActiveJob(job) && <CancelJobForm action={cancelJob} jobId={id} jobName={job.address||'Töö'}/>}
-        <details id="delete-job"><summary>Kustuta töö</summary><p className="muted">Teised objektid ja palgatunnid säilivad. Esitatud arvega tööd ei saa kustutada.</p><DeleteJobForm action={deleteJob} jobId={id} jobName={job.object_name || job.address || 'Töö'}/></details>
+        <details id="delete-job"><summary>Kustuta töö</summary><p className="muted">Teised objektid ja palgatunnid säilivad. Saatelehe või esitatud arvega tööd ei saa kustutada, neid saab tühistada.</p><DeleteJobForm action={deleteJob} jobId={id} jobName={job.object_name || job.address || 'Töö'}/></details>
       </div></details>
       {progress&&<NextStep next={progress.next}/>}
     </>}
