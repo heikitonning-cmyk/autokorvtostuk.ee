@@ -1,4 +1,5 @@
 import { customerPrice, initialCustomerPricing, type PricingJob } from './customer-pricing.ts'
+import { billingMode,billableRows,editableWorkRows,rowAmount } from './object-workflow.ts'
 import { invoiceRecipientDefaults } from './invoice-recipient.ts'
 import type { PriceSettings } from './domain.ts'
 
@@ -8,7 +9,7 @@ export type SheetJob = PricingJob & { id:string; updated_at?:string; planned_dat
 export function sheetDefaults(job:SheetJob):SheetInput {
   const recipient=invoiceRecipientDefaults(job)
   return {date:job.planned_date??'',start:job.planned_time?.slice(0,5)??'',end:job.planned_end_time?.slice(0,5)??'',nextDay:false,
-    transport:(job.customer_pricing?.km??job.estimated_km??0)>0?'km':'city',km:Number(job.customer_pricing?.km??job.estimated_km??0),operatorWork:job.customer_pricing?.operator_work??job.operator_does_work??false,
+    transport:job.customer_pricing&&billingMode(job.customer_pricing)==='fixed'?'free':(job.customer_pricing?.km??job.estimated_km??0)>0?'km':'city',km:Number(job.customer_pricing?.km??job.estimated_km??0),operatorWork:job.customer_pricing?.operator_work??job.operator_does_work??false,
     ...recipient,deliveryMethod:'later',signer:''}
 }
 export function validateSheetInput(value:unknown):SheetInput {
@@ -34,24 +35,32 @@ export function deliverySnapshot(job:SheetJob,settings:PriceSettings,raw:unknown
   const minutes=minute(input.end)-minute(input.start)+(input.nextDay?1440:0)
   if(!noCharge&&(minutes<=0||minutes>1440)) throw new Error('Töö lõpp peab olema pärast algust (kuni 24 tundi).')
   const p=initialCustomerPricing(job,settings)
-  // The plan's fixed quote must not cap the actual work on a delivery sheet.
-  p.agreed_total=null
+  // Explicit fixed agreements include their base rows and approved extras. Legacy lift
+  // estimates continue to use actual time. No-lift legacy agreements remain payable.
+  const fixed=!noCharge&&billingMode(p)==='fixed'
+  if(fixed){input.transport='free';input.km=0;input.operatorWork=false}
+  else p.agreed_total=null
   p.billed_minutes=minutes;p.operator_minutes=minutes;p.helper_minutes=minutes
-  p.operator_work=input.operatorWork
+  p.operator_work=fixed?false:input.operatorWork
   // One round trip: fixed city charge OR distance, never both.
-  p.drive_minutes=input.transport==='city'?60:0;p.drive_rate=4500
-  p.km=input.transport==='km'?input.km:0;p.km_rate=100
+  p.drive_minutes=!fixed&&input.transport==='city'?60:0
+  p.km=!fixed&&input.transport==='km'?input.km:0
   const result=customerPrice(p,input.start,input.end)
   const rows:{label:string;unit:string;quantity:number;rate:number;amount:number}[]=[]
   const add=(label:string,unit:string,quantity:number,rate:number,amount:number)=>{if(amount&&!noCharge) rows.push({label,unit,quantity,rate,amount})}
-  add('Objektile ja tagasisõit',input.transport==='city'?'kmpl':'km',input.transport==='city'?1:input.km,input.transport==='city'?4500:100,result.drive+result.distance)
+  if(fixed) {
+    for(const row of billableRows(editableWorkRows(p)))add(row.label,row.unit,row.quantity,row.rate,rowAmount(row))
+  } else {
+  add('Objektile ja tagasisõit',input.transport==='city'?'kmpl':'km',input.transport==='city'?1:input.km,input.transport==='city'?p.drive_rate:p.km_rate,result.drive+result.distance)
   add('Tõstukitööd','h',minutes/60,p.lift_rate,result.lift)
   add('Juht','h',minutes/60,p.driver_rate,result.driver)
   add('Operaator teostab tööd','h',minutes/60,p.operator_rate,result.operator)
   add('Abilised','inim-tund',minutes/60*p.helper_count,p.helper_rate,result.helper)
   add('Hinnakorrektsioon','kmpl',1,p.adjustment,p.adjustment)
   add('Miinimumtasu täitmine','kmpl',1,result.minimumTopUp,result.minimumTopUp)
-  return {version:1,jobId:job.id,input,object:job.object_name||job.address||'',address:job.address||'',description:job.description||'',vehicle:job.vehicle?.registration_number||'543 CTJ',supplier:{name:'Euro Kapital OÜ',registry:'17401393',address:'Vikerlase 5-5, Tallinn',phone:'55567630'},minutes,pricing:p,rows,total:result.total!,sourceUpdatedAt:job.updated_at??null}
+  for(const row of billableRows((p.work_rows??[]).filter(r=>r.kind==='extra')))add(row.label,row.unit,row.quantity,row.rate,rowAmount(row))
+  }
+  return {version:1,workflow_version:1 as const,jobId:job.id,input,object:job.object_name||job.address||'',address:job.address||'',description:job.description||'',vehicle:p.lift_enabled?(job.vehicle?.registration_number||'543 CTJ'):'Tõstukita',supplier:{name:'Euro Kapital OÜ',registry:'17401393',address:'Vikerlase 5-5, Tallinn',phone:'55567630'},minutes,pricing:p,rows,total:result.total!,sourceUpdatedAt:job.updated_at??null}
 }
 export type DailySnapshot=ReturnType<typeof deliverySnapshot>
 export type DeliverySnapshot=DailySnapshot & {days?:DailySnapshot[]}

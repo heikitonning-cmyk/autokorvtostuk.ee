@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { sheetDefaults, type SheetJob, type SheetInput, type SheetDayInput, type SavedSheet, type DeliverySnapshot, type Signature } from '@/lib/delivery-sheet'
+import { billingMode } from '@/lib/object-workflow'
 import { InvoiceDelivery } from './InvoiceDelivery'
 import { DeliveryInvoiceLine } from './DeliveryInvoiceLine'
 import { SignaturePad } from './SignaturePad'
@@ -18,11 +19,12 @@ function SheetReview({sheet,number}:{sheet:DeliverySnapshot;number?:string}) {
     <div><h3>ARVE-SAATELEHT{number?` nr ${number}`:''}</h3><strong>{sheet.supplier.name}</strong><p>Reg. {sheet.supplier.registry} · {sheet.supplier.address}<br/>Tel. {sheet.supplier.phone}</p></div>
     <div><strong>Tellija / maksja: {input.customer}</strong>{input.registryCode&&<div>Registrikood {input.registryCode}</div>}<div>{input.deliveryMethod==='einvoice'?'E-arve':input.deliveryMethod==='email'?'Arve e-postiga':'Arve saatmine eraldi'}</div><p>{input.billingAddress}<br/>{input.contact}{input.email&&` · ${input.email}`}</p></div>
     <div><strong>{sheet.object}</strong>{sheet.address!==sheet.object&&<p>{sheet.address}</p>}<p>{sheet.description}</p></div>
-    {sheet.days? <div className="stack">{sheet.days.map(day=><div className="day-pay-row" key={day.jobId}><strong>{day.input.date.split('-').reverse().join('.')} · {day.pricing.non_billable?'Tühisõit':`${day.input.start}–${day.input.end}${day.input.nextDay?' (+1 päev)':''}`}</strong><span>{Math.floor(day.minutes/60)} h {day.minutes%60} min</span><strong>{money(day.total)}</strong></div>)}<p>Kokku {Math.floor(sheet.minutes/60)} h {sheet.minutes%60} min · Masin {sheet.vehicle}</p></div>:
-      <p><strong>{input.date.split('-').reverse().join('.')} · {input.start}–{input.end}{input.nextDay?' (+1 päev)':''}</strong><br/>Tööaeg {Math.floor(sheet.minutes/60)} h {sheet.minutes%60} min · Masin {sheet.vehicle}</p>}
+    {sheet.days? <div className="stack">{sheet.days.map(day=><div className="day-pay-row" key={day.jobId}><strong>{day.input.date.split('-').reverse().join('.')} · {day.pricing.non_billable?'Tühisõit':`${day.input.start}–${day.input.end}${day.input.nextDay?' (+1 päev)':''}`}</strong><span>{Math.floor(day.minutes/60)} h {day.minutes%60} min</span><strong>{money(day.total)}</strong></div>)}<p>Kokku {Math.floor(sheet.minutes/60)} h {sheet.minutes%60} min · {sheet.vehicle==='Tõstukita'?'Tõstukita':`Masin ${sheet.vehicle}`}</p></div>:
+      <p><strong>{input.date.split('-').reverse().join('.')} · {input.start}–{input.end}{input.nextDay?' (+1 päev)':''}</strong><br/>Tööaeg {Math.floor(sheet.minutes/60)} h {sheet.minutes%60} min · {sheet.vehicle==='Tõstukita'?'Tõstukita':`Masin ${sheet.vehicle}`}</p>}
     <div className={styles.rows}>{sheet.rows.map((row,i)=><div className={styles.row} key={i}><div><strong>{row.label}</strong><small>{quantity(row.quantity)} {row.unit} × {money(row.rate)}</small></div><strong>{money(row.amount)}</strong></div>)}</div>
     <div className={styles.total}><strong>Kokku</strong><strong>{money(sheet.total)}</strong></div>
-    <small>Hind vastavalt töö hinnastusele. See saateleht ei märgi arvet esitatuks ega tasutuks.</small>
+    {(sheet.pricing.invoice_reference||sheet.pricing.invoice_buyer||sheet.pricing.invoice_cc)&&<div><strong>Arve andmed</strong>{sheet.pricing.invoice_reference&&<p>Tellimus: {sheet.pricing.invoice_reference}</p>}{sheet.pricing.invoice_buyer&&<p>Ostja: {sheet.pricing.invoice_buyer}</p>}{sheet.pricing.invoice_cc&&<p>Arve koopia: {sheet.pricing.invoice_cc}</p>}</div>}
+    <small>Hind vastavalt kinnitatud tööridadele ja töö hinnastusele. See saateleht ei märgi arvet esitatuks ega tasutuks.</small>
   </div>
 }
 export function DeliverySheetForm({job,jobs=[job],initial,manager=false}:{manager?:boolean;job:SheetJob;jobs?:SheetJob[];initial:SavedSheet|null}) {
@@ -30,6 +32,8 @@ export function DeliverySheetForm({job,jobs=[job],initial,manager=false}:{manage
   const [input,setInput]=useState<SheetInput>(()=>({...sheetDefaults(job),deliveryMethod:'email'})),[open,setOpen]=useState(false)
   const [days,setDays]=useState<SheetDayInput[]>(()=>jobs.map(j=>({jobId:j.id,...sheetDefaults(j)})))
   const multiple=jobs.length>1
+  const fixed=!!job.customer_pricing&&billingMode(job.customer_pricing)==='fixed'
+  const fixedDay=(id:string)=>{const p=jobs.find(j=>j.id===id)?.customer_pricing;return !!p&&billingMode(p)==='fixed'}
   const unsigned=input.withoutSignature===true
   const [preview,setPreview]=useState<DeliverySnapshot|null>(null),[saved,setSaved]=useState(initial)
   const savedUnsigned=saved?.snapshot.input.withoutSignature===true
@@ -59,10 +63,10 @@ export function DeliverySheetForm({job,jobs=[job],initial,manager=false}:{manage
   }
   return <section className="detail-card stack" aria-label="Saateleht">
     <div className="day-team-heading"><h2>{saved?`Saateleht nr ${saved.sheet_number}`:'Saateleht ja tellija allkiri'}</h2>{saved&&<strong>{money(saved.snapshot.total)}</strong>}</div>
-    <p>{saved?(savedUnsigned?'Salvestatud ilma tellija allkirjata':`Allkirjastatud · ${saved.snapshot.input.signer}`):'Sisesta tegelik tööaeg ja sõit. Tellija kinnitab telefoni ekraanil sõrmega.'}</p>
+    <p>{saved?(savedUnsigned?'Salvestatud ilma tellija allkirjata':`Allkirjastatud · ${saved.snapshot.input.signer}`):'Kontrolli tegelikku tööaega ning tööde summat. Tellija kinnitab telefoni ekraanil sõrmega.'}</p>
     <div className={styles.actions}>
       <button type="button" className="button secondary wide" disabled={busy} aria-expanded={open} onClick={()=>setOpen(!open)}>{open?'Peida saateleht':saved?'Vaata saatelehte':'Täida saateleht'}</button>
-      {!saved&&<button type="button" className="button secondary wide" disabled={busy} onClick={editWorkTime}>Muuda tööaega</button>}
+      {!saved&&<button type="button" className="text-button" disabled={busy} onClick={editWorkTime}>Muuda tegelikku aega</button>}
     </div>
     {!manager&&saved&&!savedUnsigned&&<InvoiceDelivery jobId={saved.job_id} manager={manager} input={saved.snapshot.input} total={saved.snapshot.total}/>}
     {open&&(saved?<><SheetReview sheet={saved.snapshot} number={saved.sheet_number}/><DeliveryInvoiceLine number={saved.sheet_number} total={saved.snapshot.total}/>{!savedUnsigned&&<><strong>Tellija allkiri: {saved.snapshot.input.signer}</strong><svg className={styles.signature} viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="Tellija salvestatud allkiri"><SignatureImage value={saved.signature}/></svg></>}<small>{savedUnsigned?'Salvestatud ilma tellija allkirjata':'Allkirjastatud'} {new Date(saved.signed_at).toLocaleString('et-EE',{timeZone:'Europe/Tallinn'})}. Salvestatud lehe andmed on lukustatud.</small></>:preview?<>
@@ -78,21 +82,21 @@ export function DeliverySheetForm({job,jobs=[job],initial,manager=false}:{manage
       <fieldset disabled={busy} className={styles.fields}>
         <div className="stack" ref={timeEditor}>
           <h3>Tegelik tööaeg</h3>
-          <small>Muuda algus- ja lõpuaega tegeliku töö järgi. Eelvaates näed nende põhjal arvutatud summat.</small>
+          <small>Muuda algus- ja lõpuaega tegeliku töö järgi. Fikseeritud töödel kantakse üle kokkulepitud read ja kinnitatud lisatööd; tunnitöö hind arvutatakse tegeliku aja järgi.</small>
         {multiple?<div className="stack">{days.map((day,index)=><div className="form-card stack" key={day.jobId}>
           <h3>{index+1}. päev · {day.date.split('-').reverse().join('.')}</h3>
           {jobs.find(j=>j.id===day.jobId)?.customer_pricing?.non_billable?<p>Tühisõit · 0 € · tellija tööaega ei arvestata.</p>:<><div className={styles.times}><label>Tegelik algus<input required type="time" value={day.start} onChange={e=>changeDay(day.jobId,{start:e.target.value})}/></label><label>Tegelik lõpp<input required type="time" value={day.end} onChange={e=>changeDay(day.jobId,{end:e.target.value})}/></label></div>
           <label className={styles.check}><input type="checkbox" checked={day.nextDay} onChange={e=>changeDay(day.jobId,{nextDay:e.target.checked})}/>Lõpp järgmisel päeval</label>
-          <label>Objektile ja tagasisõit<select value={day.transport} onChange={e=>changeDay(day.jobId,{transport:e.target.value as 'city'|'km'|'free'})}><option value="free">Tasuta transport · 0 €</option><option value="city">Tallinn · 1 kmpl × 45 €</option><option value="km">Väljaspool Tallinna · 1 €/km</option></select></label>
+          {fixedDay(day.jobId)?<small>Kokkulepitud tööd ja transport sisalduvad hinnaridades.</small>:<><label>Objektile ja tagasisõit<select value={day.transport} onChange={e=>changeDay(day.jobId,{transport:e.target.value as 'city'|'km'|'free'})}><option value="free">Tasuta transport · 0 €</option><option value="city">Tallinn · 1 kmpl × 45 €</option><option value="km">Väljaspool Tallinna · 1 €/km</option></select></label>
           {day.transport==='km'&&<label>Edasi-tagasi kilomeetrid<input required type="number" min="0.01" max="10000" step="0.01" inputMode="decimal" value={day.km||''} onChange={e=>changeDay(day.jobId,{km:Number(e.target.value)})}/></label>}
-          <label className={styles.check}><input type="checkbox" checked={day.operatorWork} onChange={e=>changeDay(day.jobId,{operatorWork:e.target.checked})}/>Operaator teostab tööd</label></>}
+          <label className={styles.check}><input type="checkbox" checked={day.operatorWork} onChange={e=>changeDay(day.jobId,{operatorWork:e.target.checked})}/>Operaator teostab tööd</label></>}</>}
         </div>)}</div>:<>
         <label>Töö kuupäev<input required type="date" value={input.date} onChange={e=>change('date',e.target.value)}/></label>
         <div className={styles.times}><label>Tegelik algus<input required type="time" value={input.start} onChange={e=>change('start',e.target.value)}/></label><label>Tegelik lõpp<input required type="time" value={input.end} onChange={e=>change('end',e.target.value)}/></label></div>
         <label className={styles.check}><input type="checkbox" checked={input.nextDay} onChange={e=>change('nextDay',e.target.checked)}/>Lõpp järgmisel päeval</label>
-        <label>Objektile ja tagasisõit<select value={input.transport} onChange={e=>change('transport',e.target.value as 'city'|'km'|'free')}><option value="free">Tasuta transport · 0 €</option><option value="city">Tallinn · 1 kmpl × 45 €</option><option value="km">Väljaspool Tallinna · 1 €/km</option></select></label>
+        {fixed?<small>Kokkulepitud tööd ja transport sisalduvad hinnaridades.</small>:<><label>Objektile ja tagasisõit<select value={input.transport} onChange={e=>change('transport',e.target.value as 'city'|'km'|'free')}><option value="free">Tasuta transport · 0 €</option><option value="city">Tallinn · 1 kmpl × 45 €</option><option value="km">Väljaspool Tallinna · 1 €/km</option></select></label>
         {input.transport==='km'&&<label>Edasi-tagasi kilomeetrid<input required type="number" min="0.01" max="10000" step="0.01" inputMode="decimal" value={input.km||''} onChange={e=>change('km',Number(e.target.value))}/></label>}
-        <label className={styles.check}><input type="checkbox" checked={input.operatorWork} onChange={e=>change('operatorWork',e.target.checked)}/>Operaator teostab tööd</label>
+        <label className={styles.check}><input type="checkbox" checked={input.operatorWork} onChange={e=>change('operatorWork',e.target.checked)}/>Operaator teostab tööd</label></>}
         </>}
         </div>
         <small>Tellimuse andmed täidetakse ette. Kontrolli neid ja lisa puuduv e-post või registrikood.</small>

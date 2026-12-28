@@ -171,7 +171,7 @@ export async function getSharedLiftCalendar(includeHistory = false) {
     const { data: claims, error: authError } = await supabase.auth.getClaims()
     if (authError || !claims?.claims?.sub) throw new Error('Sisselogimine on vajalik.')
     const data = await readAllPages((from, to) => supabase.from('jobs')
-      .select('id,continuation_root_id,object_name,address,description,status,planned_date,planned_time,planned_end_time,start_planned,end_planned,completed_at,operator_id,driver_employee_id,driver_name,dispatch_managed,contact_phone,website_booking_details,operator:users!jobs_operator_id_fkey(name),customer:customers(name,phone),work_type:work_types(name)')
+      .select('id,continuation_root_id,object_name,address,description,status,planned_date,planned_time,planned_end_time,start_planned,end_planned,completed_at,operator_id,driver_employee_id,driver_name,dispatch_managed,contact_phone,customer_pricing,website_booking_details,operator:users!jobs_operator_id_fkey(name),customer:customers(name,phone),work_type:work_types(name)')
       .neq('status', 'tuhistatud')
       .order('planned_date', { ascending: true, nullsFirst: false })
       .order('planned_time', { ascending: true, nullsFirst: false })

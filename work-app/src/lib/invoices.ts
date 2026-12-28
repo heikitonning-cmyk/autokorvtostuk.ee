@@ -8,7 +8,7 @@ export type InvoiceAssistantTask={
 }
 export type InvoiceAssistantPreview={
   site:string|null;party:string;code:string|null;amount_cents:number;date:string;due:string;
-  description:string;destination:string;method:string;sheet_number:string
+  description:string;destination:string;method:string;sheet_number:string;invoice_info?:string
 }
 export type TrackedInvoice={
   recipient_sheet?:string|null;recipient_email?:string|null;recipient_code?:string|null;

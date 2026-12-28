@@ -28,9 +28,14 @@ export function draft(kind,date=iso()){
  if(kind==="annual")Object.assign(body,{date:date.slice(0,4)+"-01-01",end:date.slice(0,4)+"-12-31",now:{},prev:{},checks:[],activity:"",allocation:"",source:""});
  return {...common,body};
 }
+export function invoiceInfoForJob(j){
+ const info=[j.lift_enabled===false?'Töö tõstukita':'',j.invoice_reference?'Tellimus: '+j.invoice_reference:'',j.invoice_buyer?'Ostja: '+j.invoice_buyer:''].filter(Boolean).join('\n');
+ return info||undefined;
+}
 export function fromJob(j){
  const d=draft("sale");d.job_id=j.job_id;
  Object.assign(d.body,{party:j.customer||j.party||"",code:j.code||"",address:j.address||"",basis:"gross",note:[j.sheet?"Saateleht "+j.sheet:"",j.workday].filter(Boolean).join(" · ")});
+ const info=invoiceInfoForJob(j);if(info)d.body.invoice_info=info;
  Object.assign(d.body.lines[0],{label:j.sheet?"Tõstukiteenus vastavalt saatelehele nr "+j.sheet:["Tõstukiteenus",j.site].filter(Boolean).join(", "),price:Number.isSafeInteger(j.total??j.amount_cents)?num(j.total??j.amount_cents):"",unit:"kmpl"});
  return d;
 }

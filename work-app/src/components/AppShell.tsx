@@ -22,9 +22,10 @@ export function AppShell({ user, view, children }: { user: AppUser; view: AppVie
           <Link href="/manager">Avaleht</Link>
           <Link href="/manager/time">Tunnid</Link>
           <Link href="/manager/invoices">Arved</Link>
-          <Link href="/manager/customers">Kliendid</Link>
-          <Link href="/manager/users">Kasutajad</Link>
-          <Link href="/manager/settings">Seaded</Link>
+          <Link className="manager-nav-desktop" href="/manager/customers">Kliendid</Link>
+          <Link className="manager-nav-desktop" href="/manager/users">Kasutajad</Link>
+          <Link className="manager-nav-desktop" href="/manager/settings">Seaded</Link>
+          <details className="manager-nav-more"><summary>Veel</summary><div><Link href="/manager/customers">Kliendid</Link><Link href="/manager/users">Kasutajad</Link><Link href="/manager/settings">Seaded</Link></div></details>
         </> : <>
           <Link href="/operator">Tööd</Link>
         </>}

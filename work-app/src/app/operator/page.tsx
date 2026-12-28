@@ -1,6 +1,7 @@
 import { OperatorClock, JobClockActions } from '@/components/OperatorClock'
 import { getClockState } from '@/app/operator/time/actions'
 import type { ClockState } from '@/lib/operator-clock'
+import { jobCrew } from '@/lib/object-workflow'
 import { workerTask } from '@/lib/worker-task'
 import { jobWithActualTime } from '@/lib/actual-work-time'
 import Link from 'next/link'
@@ -26,10 +27,10 @@ function PlanJobCard({ job, clock, today, showReturn }: { job: any; clock: Clock
     <Link href={`/operator/jobs/${job.id}`} className="stack" style={{color:"inherit",textDecoration:"none"}} aria-label={`Ava töö: ${job.address || "Aadress määramata"}`}><div className="job-card-top"><strong>{operatorJobTime(job)}</strong><StatusBadge status={job.status as JobStatus} /></div>
     {job.actual_work_time&&<small className="muted">Tegelik aeg · saatelehe järgi{job.actual_work_time.nextDay?' · lõpp järgmisel päeval':''}</small>}
     <div className="job-address"><strong>{job.address || 'Aadress määramata'}</strong></div>
-    <p>Juht: <strong>{job.driver_name || (!job.dispatch_managed && job.operator?.name) || 'määramata'}</strong></p>
+    {job.customer_pricing?.lift_enabled===false?<p>Töö tõstukita {clock.employeeId&&jobCrew(job.customer_pricing,job.driver_employee_id).includes(clock.employeeId)?' · Minu töö':''}</p>:<p>Tõstukijuht: <strong>{job.driver_name || (!job.dispatch_managed && job.operator?.name) || 'määramata'}</strong></p>}
     {job.description && <p className="simple-job-description">{workerTask(job.description)}</p>}</Link>
     <div className="stack top-gap"><JobContactActions navigationUrl={job.address ? wazeUrl(job.address) : null} phoneUrl={jobPhoneHref(job)} />
-      <JobClockActions state={clock} job={job} date={today} showReturn={showReturn}/><Link className="button primary wide" href={`/operator/jobs/${job.id}#photos`}>Ava töö ja lisa fotod</Link>
+      <JobClockActions state={clock} job={job} date={today} showReturn={showReturn}/><Link className="button primary wide" href={`/operator/jobs/${job.id}#photos`}>Ava töö</Link>
     </div>
   </div>
 }

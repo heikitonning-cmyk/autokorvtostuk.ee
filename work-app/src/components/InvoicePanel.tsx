@@ -26,7 +26,7 @@ export function InvoicePanel({invoice,sheet,payer,job}:{invoice:TrackedInvoice;s
       {sheet&&<div className="muted">Saateleht nr {sheet.sheet_number}</div>}
     </div>
     {invoice.receipt&&invoice.receipt.state!=='sent'&&invoice.receipt.state!=='sending'?<InvoiceDeliveryStatus key={invoice.job_id+invoice.receipt.state} receipt={invoice.receipt} jobId={draft?invoice.job_id:undefined}/>
-      :(sendable||invoice.receipt?.state==='sending')&&sheet&&input?<InvoiceDelivery key={`${invoice.job_id}:${invoice.version}`} jobId={invoice.job_id} manager input={{...input,email:recipient?.email||'',registryCode:input.registryCode}} initialCode={recipient?.registryCode} initialReceipt={invoice.receipt} total={sheet.snapshot.total}/>
+      :(sendable||invoice.receipt?.state==='sending')&&sheet&&input?<InvoiceDelivery key={`${invoice.job_id}:${invoice.version}`} jobId={invoice.job_id} manager input={{...input,email:recipient?.email||'',registryCode:input.registryCode}} initialCode={recipient?.registryCode} initialReceipt={invoice.receipt} total={sheet.snapshot.total} requirements={sheet.snapshot.pricing}/>
       :missingSheet?<div className="stack">
         <InvoiceBadge invoice={invoice} today={today}/>
         <p className="muted" id={`invoice-send-reason-${invoice.job_id}`}>Arve saatmiseks koosta esmalt saateleht.</p>

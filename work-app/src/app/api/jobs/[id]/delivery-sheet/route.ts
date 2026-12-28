@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { currentUser } from '@/lib/session'
 import { getPricingSettings } from '@/lib/queries'
+import { unresolvedProposals } from '@/lib/object-workflow'
 import { seriesDeliverySnapshot, validateSignature } from '@/lib/delivery-sheet'
 
 export async function POST(request:Request,{params}:{params:Promise<{id:string}>}) {
@@ -18,6 +19,9 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
     if(bodyText.length>300000) return NextResponse.json({error:'Allkiri on liiga mahukas.'},{status:413})
     const body=JSON.parse(bodyText)
     const {rootId,jobs}=await getJobSeries(job)
+    const {data:requests,error:extraError}=await supabase.from('job_extra_requests').select('id,job_id,label,quantity,unit').in('job_id',jobs.map(j=>j.id))
+    if(extraError)throw Error('Lisatööde seisu ei saanud kontrollida.')
+    if(jobs.some(j=>unresolvedProposals((requests??[]).filter(r=>r.job_id===j.id),j.customer_pricing?.work_rows??[]).length))throw Error('Lisatöö ootab juhataja kinnitamist või arvelt väljajätmist.')
     const snapshot=seriesDeliverySnapshot(jobs,await getPricingSettings(),body.input,body.days,rootId)
     if(body.action==='preview') return NextResponse.json({snapshot},{headers:{'Cache-Control':'no-store'}})
     if(body.action!=='sign'||body.confirmed!==true) throw new Error('Tellija peab kinnitama saatelehe andmed.')

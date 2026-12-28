@@ -33,7 +33,7 @@ function preview(execution){
  const b=execution.approved_body,d=b.delivery;
  return {site:execution.site,party:b.party,code:b.code,amount_cents:execution.amount_cents,
    date:b.date,due:b.due,description:b.lines.map(l=>l.label).join('; '),
-   destination:d.method==='email'?d.email:'E-arve · '+d.code,method:d.method,sheet_number:execution.sheet_number};
+   destination:d.method==='email'?d.email:'E-arve · '+d.code,method:d.method,sheet_number:execution.sheet_number,...(b.invoice_info?{invoice_info:b.invoice_info}:{})};
 }
 async function delivery(ctx,execution){
  const result=await ctx.rpc('ek_dispatch',{p_op:'view',p:{job_id:execution.job_id,actor:execution.actor}});

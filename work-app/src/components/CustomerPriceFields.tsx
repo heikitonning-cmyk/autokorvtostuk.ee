@@ -1,7 +1,8 @@
 'use client'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
-import { AgreedPriceDetails } from './AgreedPriceDetails'
+import { WorkRowsEditor } from './WorkRowsEditor'
+import { billingMode,type ExtraRequest } from '@/lib/object-workflow'
 import { HourlyPriceRows } from './CustomerPriceSummary'
 import { customerPrice, type CustomerPricing } from '@/lib/customer-pricing'
 import { euros, hours } from '@/lib/payroll'
@@ -12,14 +13,14 @@ function MoneyInput({label,value,onChange,optional=false,signed=false}:{label:st
 function MinutesInput({label,value,onChange,optional=false}:{label:string;value:number|null;onChange:(value:number|null)=>void;optional?:boolean}) {
   return <label>{label}<input type="number" min={optional?1:0} max={1440} step={1} required={!optional} placeholder={optional?'Objekti tööaja järgi':''} value={value??''} onChange={e=>onChange(e.target.value===''?null:Number(e.target.value))}/></label>
 }
-export function CustomerPriceFields({value:p,start,end,onChange,note,description,noteEditor}:{
+export function CustomerPriceFields({value:p,start,end,onChange,note,description,noteEditor,requests=[]}:{
   value:CustomerPricing;start:string;end:string;onChange:(p:CustomerPricing)=>void
-  note:string;description:string;noteEditor:ReactNode
+  note:string;description:string;noteEditor:ReactNode;requests?:ExtraRequest[]
 }) {
   const change=(patch:Partial<CustomerPricing>)=>onChange({...p,...patch})
   let price:ReturnType<typeof customerPrice>|undefined,error=''
   try {price=customerPrice(p,start,end)} catch(e){error=(e as Error).message}
-  const fixed=p.agreed_total!=null
+  const fixed=billingMode(p)==='fixed'
   const rates=<div className="stack">
     <div className="customer-charge-row"><label className="check-row"><input type="checkbox" checked={p.lift_enabled} onChange={e=>change({lift_enabled:e.target.checked})}/>{p.driver_rate===0?'Tõstuk koos juhiga':'Tõstuk'} <small>{euros(p.lift_rate)}/h</small></label><strong>{euros(price?.lift??0)}</strong></div>
     {p.driver_rate>0&&<div className="customer-charge-row"><span>Juht · {euros(p.driver_rate)}/h</span><strong>{euros(price?.driver??0)}</strong></div>}
@@ -51,25 +52,10 @@ export function CustomerPriceFields({value:p,start,end,onChange,note,description
       </div>
       <strong className="customer-price-total" aria-live="polite">{price?.total!=null?euros(price.total):'Hind määramata'}</strong>
     </div>
-    {fixed&&price?.total!=null&&<AgreedPriceDetails amount={price.total} note={note} description={description}/>}
+    <WorkRowsEditor value={p} note={note} onChange={onChange} requests={requests}/>
     {!fixed&&!p.lift_enabled&&price&&<HourlyPriceRows pricing={p} result={price}/>}
-    <details>
-      <summary>{fixed?'Muuda hinda ja jaotust':'Sisesta kokkuleppehind'}</summary>
-      <div className="stack top-gap">
-        <MoneyInput label="Kokkuleppehind tellijale, €" optional value={p.agreed_total} onChange={v=>change({agreed_total:v})}/>
-        <small>Tühi hinnaväli taastab tunnipõhise arvestuse.</small>
-        {fixed&&<>
-          {noteEditor}
-          <small>Kirjuta iga töö ja hind eraldi reale, näiteks „Katuseparandus 90 €“. Jaotus ilmub, kui ridade summa võrdub kokkuleppehinnaga. Märkus hinda ei muuda.</small>
-          <button className="text-button" type="button" onClick={()=>change({agreed_total:null})}>Arvuta hind tundide järgi</button>
-        </>}
-      </div>
-    </details>
-    {fixed||!p.lift_enabled?<details>
-      <summary>{fixed?'Tunnihinnad ja sõit':'Muuda tunnihindu, tõstukit ja sõitu'}</summary>
-      {fixed&&<p className="muted">Need seaded mõjutavad saatelehe arvutust. Tööplaani kokkuleppehind jääb samaks.</p>}
-      <div className="top-gap">{rates}</div>
-    </details>:rates}
+    {!fixed&&<details><summary>Tunnihinnad ja sõit</summary><div className="top-gap">{rates}</div></details>}
+    <details><summary>Juhi märkused</summary><div className="top-gap">{noteEditor}</div></details>
     {error&&<p className="error-text" role="alert">{error}</p>}
   </section>
 }

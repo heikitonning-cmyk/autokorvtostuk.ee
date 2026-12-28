@@ -12,6 +12,7 @@ import { WorkDayForm } from '@/components/WorkDayForm'
 export default async function NewJobPage({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}) {
   await requireUser('manager')
   const query=await searchParams
+  const copy=typeof query.copy==='string'?await getJobDetail(query.copy):null
   const sourceId=typeof query.continue==='string'?query.continue:null
   const source=sourceId?await getJobDetail(sourceId):null
   const series=source?await getJobSeries(source):null
@@ -24,8 +25,8 @@ export default async function NewJobPage({searchParams}:{searchParams:Promise<Re
     if(sheet) return <div className="page narrow stack"><h1>Saateleht on juba allkirjastatud</h1><p>Allkirjastatud lehele päevi juurde ei lisata. Uue töö jaoks lisa eraldi tööpäev.</p><Link className="button secondary" href="/manager/jobs/new">Lisa uus töö</Link></div>
   }
   const [data,refs,pricing]=await Promise.all([getWorkDay(date),getDispatchReferences(),getPricingSettings()])
-  return <div className="page day-page stack-lg"><div><p className="eyebrow">Tööplaan</p><h1>{source?'Lisa järgmine päev':'Lisa töö'}</h1>{source&&<p>{source.address} · Iga päeva tunnid eraldi, saateleht ühine.</p>}</div>
+  return <div className="page day-page stack-lg"><div><p className="eyebrow">Tööplaan</p><h1>{source?'Lisa järgmine päev':copy?'Kopeeri töö':'Lisa töö'}</h1>{source&&<p>{source.address} · Iga päeva tunnid eraldi, saateleht ühine.</p>}</div>
 
-    <WorkDayForm key={`${date}-${data.day?.revision??0}`} data={data} pricing={pricing} {...refs} requestId={crypto.randomUUID()} newJobId={crypto.randomUUID()} continuation={source&&sourceData?{job:source,data:sourceData}:undefined}/>
+    <WorkDayForm key={`${date}-${data.day?.revision??0}`} data={data} pricing={pricing} {...refs} requestId={crypto.randomUUID()} newJobId={crypto.randomUUID()} copyJob={copy??undefined} continuation={source&&sourceData?{job:source,data:sourceData}:undefined}/>
   </div>
 }

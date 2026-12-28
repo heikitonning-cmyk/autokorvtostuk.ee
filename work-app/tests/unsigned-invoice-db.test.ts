@@ -91,6 +91,18 @@ test('manager-confirmed unsigned invoices retain source, approval and receipt sa
     assert.equal((await receipts(a)).length, 1)
   })
 
+  await t.test('signed source PO, buyer, no-lift and CC are read and CC or missing customer info prevent a claim',async()=>{
+    await db.exec(readFileSync(new URL('../supabase/migrations/20261228170204_invoice_workflow_metadata.sql',import.meta.url),'utf8'))
+    const a=await fixture()
+    await db.query("update public.job_delivery_sheets set snapshot=snapshot||$2::jsonb where id=$1",[a.sheet,JSON.stringify({workflow_version:1,pricing:{lift_enabled:false,invoice_reference:'SO#1234567',invoice_buyer:'Test Buyer',invoice_cc:'buyer@example.test'}})])
+    const f=await fact(a);assert.equal(f.invoice_reference,'SO#1234567');assert.equal(f.invoice_buyer,'Test Buyer');assert.equal(f.invoice_cc,'buyer@example.test');assert.equal(f.lift_enabled,false)
+    assert.equal((await claim(a)).error,'job');assert.equal((await receipts(a)).length,0)
+    await db.query("update public.job_delivery_sheets set snapshot=snapshot #- '{pricing,invoice_cc}' where id=$1",[a.sheet])
+    assert.equal((await claim(a)).error,'job')
+    await db.query("update ai_manager.finance_docs set body=body||$2::jsonb where id=$1",[a.doc,JSON.stringify({invoice_info:'Töö tõstukita\nTellimus: SO#1234567\nOstja: Test Buyer'})])
+    assert.equal((await claim(a)).state,'sending')
+  })
+
   await t.test('signed legacy approvals without the new marker remain valid', async () => {
     const a = await fixture(false), f = await fact(a)
     assert.equal(f.signed, true)

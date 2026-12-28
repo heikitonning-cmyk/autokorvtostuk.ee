@@ -1,9 +1,11 @@
 import type { PriceSettings } from './domain.ts'
 import { timeMinute } from './simple-dispatch.ts'
+import { billingMode,extraTotal,validateWorkflow,type BillingMode,type WorkRow } from './object-workflow.ts'
 
 /** Customer charges, in cents/minutes. Independent of employees' wage entries. */
 export type CustomerPricing = {
   non_billable?:boolean
+  billing_mode?:BillingMode;work_rows?:WorkRow[];team_ids?:string[];appointment_confirmed?:boolean;other_cost_cents?:number;invoice_reference?:string;invoice_buyer?:string;invoice_cc?:string
   version:1; lift_enabled:boolean; operator_work:boolean; helper_count:number
   lift_rate:number; driver_rate:number; operator_rate:number; helper_rate:number; minimum:number
   billed_minutes:number|null; operator_minutes:number|null; helper_minutes:number|null
@@ -53,6 +55,7 @@ export function validateCustomerPricing(p:CustomerPricing) {
   if(!integer(p.helper_count,50)||!integer(p.drive_minutes,1440)) throw new Error('Kontrolli abiliste arvu ja sõiduaega.')
   for(const value of [p.billed_minutes,p.operator_minutes,p.helper_minutes])
     if(value!==null&&!integer(value,1440,1)) throw new Error('Arvestatav aeg peab olema 1–1440 minutit.')
+  validateWorkflow(p)
   if(!Number.isFinite(p.km)||p.km<0||p.km>10000||Math.abs(p.km*100-Math.round(p.km*100))>1e-6) throw new Error('Kilometraaž peab olema 0–10 000 km, kuni kahe komakohaga.')
 }
 export function customerPrice(p:CustomerPricing,start:string,end:string) {
@@ -66,7 +69,7 @@ export function customerPrice(p:CustomerPricing,start:string,end:string) {
   const drive=amount(p.drive_minutes,p.drive_rate),distance=Math.round(p.km*p.km_rate)
   const base=lift+driver+operator+helper+drive+distance+p.adjustment
   const minimumTopUp=Math.max(0,p.minimum-base)
-  const calculated=minutes===null?null:Math.max(p.minimum,base)
+  const calculated=minutes===null?null:Math.max(p.minimum,base)+(billingMode(p)==='hourly'?extraTotal(p):0)
   const total=p.agreed_total??calculated
   if(total!==null&&total>999999999) throw new Error('Objekti hind ületab lubatud piiri.')
   return {actualMinutes,minutes,lift,driver,operator,helper,drive,distance,minimumTopUp,calculated,total}
