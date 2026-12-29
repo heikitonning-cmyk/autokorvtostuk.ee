@@ -1,4 +1,4 @@
-type JobTime = { driver_employee_id:string; planned_time:string; planned_end_time:string; customer_pricing?:{non_billable?:boolean} }
+type JobTime = { driver_employee_id:string; planned_time:string; planned_end_time:string; customer_pricing?:{non_billable?:boolean;driver_travel_before_minutes?:number;driver_travel_after_minutes?:number} }
 export function driverDayWithTravel(jobs:JobTime[],driverId:string,buffer=45) {
   if(buffer!==0&&buffer!==45)throw new Error('Vigane sõiduaja valik.')
   return driverDayWithBuffers(jobs,driverId,buffer,buffer)
@@ -23,6 +23,16 @@ export function driverDayWithBuffers(jobs:JobTime[],driverId:string,before:numbe
   if(start<0||end-start>=1440) throw new Error('See sõiduaeg ületab tööpäeva piiri. Täpsusta juhi tööpäev käsitsi.')
   const clock=(n:number)=>String(Math.floor(n/60)%24).padStart(2,'0')+':'+String(n%60).padStart(2,'0')
   return {start:clock(start),end:clock(end),overnight:end>=1440}
+}
+
+/** One paid day, even for multiple objects: only outward travel of the first and return of the last. */
+export function driverDayFromPricing(jobs:JobTime[],driverId:string) {
+  const assigned=jobs.filter(j=>j.driver_employee_id===driverId)
+  const minute=(v:string)=>Number(v.slice(0,2))*60+Number(v.slice(3,5))
+  const end=(j:JobTime)=>minute(j.planned_end_time)+(minute(j.planned_end_time)<minute(j.planned_time)?1440:0)
+  const first=[...assigned].sort((a,b)=>minute(a.planned_time)-minute(b.planned_time))[0]
+  const last=[...assigned].sort((a,b)=>end(b)-end(a))[0]
+  return driverDayWithBuffers(assigned,driverId,first?.customer_pricing?.driver_travel_before_minutes??0,last?.customer_pricing?.driver_travel_after_minutes??0)
 }
 
 /** Treat only untouched, unsaved placeholders as empty; never discard partial work. */
