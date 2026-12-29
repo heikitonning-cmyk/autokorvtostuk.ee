@@ -18,10 +18,10 @@ export function crewForecast(job:any,employees:RateEmployee[],settings:PriceSett
  const income=job.planned_date?null:base?.income??null
  if(!others.length)return base?{...base,income}:undefined
  const work=appointmentMinutes(job.planned_time??'',job.planned_end_time??'')??estimateDuration(pricing,job.description)
- const rates=others.map(id=>person(id)?.hourly_rate_cents)
- if(work===null||rates.some(r=>r===undefined)||(job.driver_employee_id&&base?.wage==null))return {income,wage:null}
- const wage=rates.reduce<number>((sum,r)=>sum+wageCents(work,r!),base?.wage??0)
- return {income,wage,crew:others.length+(job.driver_employee_id?1:0),...(base?.wageWorkOnly?{wageWorkOnly:true}:{}),wageMinutes:work}
+ const forecasts=others.map(id=>{const e=employees.find(x=>x.id===id);return e?helperForecast(job,pricing,e,date):null})
+ if(forecasts.some(f=>!f)||(job.driver_employee_id&&base?.wage==null))return {income,wage:null}
+ const wage=forecasts.reduce<number>((sum,f)=>sum+(f?.cents??0),base?.wage??0)
+ return {income,wage,crew:others.length+(job.driver_employee_id?1:0),...(base?.wageWorkOnly?{wageWorkOnly:true}:{}),wageMinutes:work??undefined}
 }
 /** Ühe töölise hinnanguline tasu kuupäevata tööst: juhina koos sõiduga, meeskonnaliikmena töö kestuse järgi. Ainult kuvamiseks. */
 export function employeeUndatedWage(job:any,employee:RateEmployee,settings:PriceSettings):{cents:number;minutes:number;partial:boolean}|null {
@@ -33,8 +33,15 @@ export function employeeUndatedWage(job:any,employee:RateEmployee,settings:Price
  }
  const pricing=initialCustomerPricing(job,settings)
  if(!(pricing.team_ids??[]).includes(employee.id))return null
+ return helperForecast(job,pricing,employee,tallinnDate())
+}
+function helperForecast(job:any,pricing:ReturnType<typeof initialCustomerPricing>,employee:RateEmployee,date:string) {
+ const rate=payrollRateForDate(employee,date)
+ const p=pricing.team_time_plans?.[employee.id]
+ const personal=p?driverTimePreview(minuteTime(p.start_minute),minuteTime(p.end_minute),p.next_day,String(p.break_minutes),rate):null
+ if(personal)return {cents:personal.cents,minutes:personal.minutes,partial:false}
  const work=appointmentMinutes(job.planned_time??'',job.planned_end_time??'')??estimateDuration(pricing,job.description)
- return work===null?null:{cents:wageCents(work,rate.hourly_rate_cents),minutes:work,partial:false}
+ return work===null?null:{cents:wageCents(work,rate),minutes:work,partial:false}
 }
 /** Display-only sum: dated jobs are already represented by their payroll entries. */
 export function undatedWageTotal(jobs:any[],employee:RateEmployee,settings:PriceSettings) {

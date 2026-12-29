@@ -36,13 +36,11 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
   const [state,action,pending]=useActionState(saveWorkDay,{} as ActionState)
   const [initialSchedule]=useState(()=>{
     if(continuation) return continuationSchedule(data,continuation.data)
-    if(waitingJob?.driver_time_plan?.start_minute!=null&&waitingJob?.driver_time_plan?.end_minute!=null) {
-      const plan=timePayloadDraft(waitingJob.driver_time_plan)
-      return {day:plan,workers:waitingJob.driver_employee_id?[{id:waitingJob.driver_employee_id,...plan,override:false}]:[]}
-    }
     if(waitingJob) {
       const blank={start:'',end:'',pause:'0',overnight:false}
-      return {day:blank,workers:waitingJob.driver_employee_id?[{id:waitingJob.driver_employee_id,...blank,override:true}]:[]}
+      const plan=waitingJob.driver_time_plan?.start_minute!=null&&waitingJob.driver_time_plan?.end_minute!=null?timePayloadDraft(waitingJob.driver_time_plan):blank
+      const members=jobCrew(waitingJob.customer_pricing,waitingJob.driver_employee_id)
+      return {day:plan,workers:members.map(id=>({id,...(id===waitingJob.driver_employee_id?plan:waitingJob.customer_pricing?.team_time_plans?.[id]?timePayloadDraft(waitingJob.customer_pricing.team_time_plans[id]):blank),override:true}))}
     }
     const workers=initialWorkers(data)
     const day=dayDefaults(data)
@@ -64,7 +62,7 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
   // hard-coded offset. Already saved manual/clocked payroll is retained.
   const [autoTimes,setAutoTimes]=useState<Record<string,boolean>>(()=>Object.fromEntries(initialSchedule.workers.map(w=>{
     if(clockRows.some(c=>c.employee_id===w.id&&c.ended_at&&c.payroll_state==='applied'))return [w.id,false]
-    if(waitingJob&&!waitingJob.driver_time_plan)return [w.id,true]
+    if(waitingJob)return [w.id,w.id===waitingJob.driver_employee_id?!waitingJob.driver_time_plan:!waitingJob.customer_pricing?.team_time_plans?.[w.id]]
     if(!focusJobId&&!data.entries.length&&!continuation)return [w.id,true]
     if(focusJobId&&!waitingJob)return [w.id,false]
     const current=w.override?w:initialSchedule.day
@@ -75,16 +73,19 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
   })))
   const savedIds=new Set(data.jobs.map(j=>j.id))
   const submittedJobs=jobs.filter(j=>savedIds.has(j.id)||!unusedJobDraft(j,defaultCustomerPricing(pricing)))
-  const selectedWorkers=(waiting||waitingJob?workerDrafts.filter(w=>submittedJobs.some(j=>j.driver_employee_id===w.id)):workerDrafts).filter(w=>!autoTimes[w.id]||initialSchedule.workers.some(old=>old.id===w.id)||submittedJobs.some(j=>j.driver_employee_id===w.id))
+  const selectedWorkers=(waiting||waitingJob?workerDrafts.filter(w=>submittedJobs.some(j=>jobCrew(j.customer_pricing,j.driver_employee_id).includes(w.id))):workerDrafts).filter(w=>!autoTimes[w.id]||initialSchedule.workers.some(old=>old.id===w.id)||submittedJobs.some(j=>jobCrew(j.customer_pricing,j.driver_employee_id).includes(w.id)))
   let automaticError=''
   const generated:WorkerDraft[]=[]
   if(waitingJob||newJobId){
-    for(const id of new Set(submittedJobs.map(j=>j.driver_employee_id).filter(Boolean))){
+    for(const id of new Set(submittedJobs.flatMap(j=>jobCrew(j.customer_pricing,j.driver_employee_id)))){
       if(!selectedWorkers.some(w=>w.id===id))generated.push({id,start:'',end:'',pause:'0',overnight:false,override:true})
     }
   }
   const workers=[...selectedWorkers,...generated].map(w=>{
-    const assigned=submittedJobs.filter(j=>j.driver_employee_id===w.id).map(j=>{const t=actualTimes.get(j.id);return t?{...j,planned_time:t.start,planned_end_time:t.end}:j})
+    const assigned=submittedJobs.filter(j=>jobCrew(j.customer_pricing,j.driver_employee_id).includes(w.id)).map(j=>{
+      const t=actualTimes.get(j.id),clocks=t?{...j,planned_time:t.start,planned_end_time:t.end}:j
+      return j.driver_employee_id===w.id?clocks:{...clocks,driver_employee_id:w.id,customer_pricing:{...clocks.customer_pricing,driver_travel_before_minutes:0,driver_travel_after_minutes:0}}
+    })
     if(!(autoTimes[w.id]||generated.some(g=>g.id===w.id))||!assigned.length)return w
     if(waiting&&assigned.some(j=>!j.planned_time||!j.planned_end_time||j.customer_pricing.non_billable))return {...w,start:'',end:'',override:true}
     try {
@@ -120,7 +121,32 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
       setWorkers(list=>[...list,{id,...shared,override:false}])
       setAutoTimes(old=>({...old,[id]:true}))
     }
-    updateJob(job.id,{driver_employee_id:id})
+    updateJob(job.id,{driver_employee_id:id,customer_pricing:{...job.customer_pricing,team_ids:(job.customer_pricing.team_ids??[]).filter(member=>member!==job.driver_employee_id&&member!==id)}})
+  }
+  const addTeamMember=(job:JobDraft,id:string)=>{
+    const team=jobCrew(job.customer_pricing,job.driver_employee_id)
+    if(!team.includes(id))updateJob(job.id,{customer_pricing:{...job.customer_pricing,team_ids:[...(job.customer_pricing.team_ids??[]),id]}})
+    if(!workers.some(w=>w.id===id)){
+      setWorkers(list=>[...list,{id,start:'',end:'',pause:'0',overnight:false,override:true}])
+      setAutoTimes(old=>({...old,[id]:true}))
+    }
+  }
+  const removeTeamMember=(job:JobDraft,id:string)=>{
+    if(job.driver_employee_id===id)return
+    updateJob(job.id,{customer_pricing:{...job.customer_pricing,team_ids:(job.customer_pricing.team_ids??[]).filter(x=>x!==id)}})
+    if(!jobs.some(j=>j.id!==job.id&&jobCrew(j.customer_pricing,j.driver_employee_id).includes(id))&&!data.entries.some(e=>e.employee_id===id)){
+      setWorkers(list=>list.filter(w=>w.id!==id));setAutoTimes(old=>({...old,[id]:false}))
+    }
+  }
+  const crewEditor=(job:JobDraft,locked:boolean)=>{
+    const team=jobCrew(job.customer_pricing,job.driver_employee_id)
+    return <div className="stack direct-crew-editor"><strong>Töömehed objektil</strong>
+      {job.customer_pricing.lift_enabled&&<label>Tõstukijuht<select aria-label="Tõstukijuht" value={job.driver_employee_id} disabled={locked} onChange={e=>assignDriver(job,e.target.value)}><option value="">Määran hiljem</option>{employees.filter(e=>e.active||team.includes(e.id)).map(e=><option key={e.id} value={e.id}>{e.name}</option>)}{workers.filter(w=>w.is_new).map(w=><option key={w.id} value={w.id}>{workerName(w)}</option>)}</select></label>}
+      <div className="day-worker-choices">{employees.filter(e=>e.active||team.includes(e.id)).map(e=><label className="day-worker-chip" key={e.id}><input type="checkbox" checked={team.includes(e.id)} disabled={e.id===job.driver_employee_id||locked} onChange={event=>event.target.checked?addTeamMember(job,e.id):removeTeamMember(job,e.id)}/>{e.name}</label>)}</div>
+      {!locked&&data.jobs.length===1&&data.entries.length>0&&<button type="button" className="text-button" onClick={()=>updateJob(job.id,{customer_pricing:{...job.customer_pricing,team_ids:[...new Set([...(job.customer_pricing.team_ids??[]),...data.entries.map(e=>e.employee_id).filter(id=>id!==job.driver_employee_id)])]}})}>Kasuta päeva töömehi</button>}
+      {!locked&&team.filter(id=>!workers.some(w=>w.id===id)).map(id=><button type="button" className="button secondary" key={id} onClick={()=>addTeamMember(job,id)}>Lisa {employees.find(e=>e.id===id)?.name??'töölise'} palgatunnid</button>)}
+      {!locked&&<small>Vali töömehed otse siit. Objektile lisatud töömehe aega saad all muuta. Eemaldamine ei kustuta juba salvestatud palgatunde.</small>}
+    </div>
   }
   const manualTime=(worker:WorkerDraft,value:TimeDraft)=>{
     setAutoTimes(old=>({...old,[worker.id]:false}))
@@ -214,14 +240,16 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
           <h2>Töö algus ja lõpp</h2>
           <div className="form-grid two"><label>Algus<input type="time" aria-label="Töö algus" readOnly={!!actual} value={actual?.start??j.planned_time} onChange={e=>updateJob(j.id,{planned_time:e.target.value})}/></label><label>Lõpp<input type="time" aria-label="Töö lõpp" readOnly={!!actual} value={actual?.end??j.planned_end_time} onChange={e=>updateJob(j.id,{planned_end_time:e.target.value})}/></label></div>
           {actual&&<small className="muted">Töö aeg on allkirjastatud saatelehel lukus. Tööliste aegu saab muuta.</small>}
-          <h2>{waiting?'Juhi esialgne tööaeg':'Tööliste ajad'}</h2>
+          {crewEditor(j,!!actual)}
+          <h2>{waiting?'Tööliste esialgsed ajad':'Tööliste ajad'}</h2>
           {waiting&&<small>Kuupäevata töö ajad on hinnangulised. Palgatunde ei salvestata enne kuupäeva määramist. Juhi aeg arvestab määratud kohale- ja tagasisõitu.</small>}
           {j.driver_employee_id&&driverEditor(j,workers.find(w=>w.id===j.driver_employee_id),!!actual)}
-          {workers.filter(w=>w.id!==j.driver_employee_id).map(w=>{const v=w.override?w:shared,pay=preview.find(p=>p.id===w.id);return <div key={w.id} className="quick-worker stack">
-            <div className="day-team-heading"><strong>{workerName(w)}</strong>{pay&&<span>{hours(pay.minutes)} · {euros(pay.cents)}</span>}</div>
+          {workers.filter(w=>w.id!==j.driver_employee_id).map(w=>{const v=w.override?w:shared,pay=preview.find(p=>p.id===w.id),onObject=jobCrew(j.customer_pricing,j.driver_employee_id).includes(w.id),otherJob=jobs.some(k=>k.id!==j.id&&jobCrew(k.customer_pricing,k.driver_employee_id).includes(w.id));return <div key={w.id} className="quick-worker stack">
+            <div className="day-team-heading"><strong>{workerName(w)}{!onObject?' · päeva palgatunnid':''}</strong>{pay&&<span>{hours(pay.minutes)} · {euros(pay.cents)}</span>}</div>
+            {!onObject&&!otherJob&&!waiting&&!actual&&<button type="button" className="button danger-outline" onClick={()=>{if(window.confirm('Eemaldada selle töölise kõik selle päeva palgatunnid?')){setWorkers(list=>list.filter(x=>x.id!==w.id));setAutoTimes(old=>({...old,[w.id]:false}))}}}>Eemalda päeva palgatunnid</button>}
             <TimeInputs prefix="Tööaja" value={v} optional={waiting} onChange={value=>manualTime(w,value)}/>
           </div>})}
-          {!workers.length&&!j.driver_employee_id&&<p className="muted">Tööliste aegu ei ole. Lisa meeskond töö andmetes.</p>}
+          {!workers.length&&!j.driver_employee_id&&<p className="muted">Tööliste aegu ei ole. Vali töömees ülal.</p>}
           {jobs.length>1&&<small className="muted">Tööliste aeg kehtib kogu päeva kohta (sel päeval {jobs.length} objekti).</small>}
         </section>
       })()}
@@ -251,9 +279,9 @@ export function WorkDayForm({data,employees,sites,requestId,newJobId,pricing,con
             {actual&&<small className="muted">Tegelik aeg saatelehe järgi{actual.nextDay?' · lõpp järgmisel päeval':''}</small>}
             <label className="check-row"><input type="checkbox" checked={j.customer_pricing.appointment_confirmed===true} onChange={e=>updatePricing({appointment_confirmed:e.target.checked})} disabled={waiting||!!actual}/>Aeg tellijaga kinnitatud</label>
             <label className="check-row"><input type="checkbox" checked={j.customer_pricing.lift_enabled} disabled={!!actual} onChange={e=>{const lift=e.target.checked;updateJob(j.id,{customer_pricing:{...j.customer_pricing,lift_enabled:lift,team_ids:team},...(!lift?{driver_employee_id:''}:{})})}}/>Töö tõstukiga</label>
-            {j.customer_pricing.lift_enabled&&<label>Tõstukijuht<select value={j.driver_employee_id} onChange={e=>assignDriver(j,e.target.value)}><option value="">Määran hiljem</option>{employees.filter(e=>e.active||workers.some(w=>w.id===e.id)).map(e=><option key={e.id} value={e.id}>{e.name}</option>)}{workers.filter(w=>w.is_new).map(w=><option key={w.id} value={w.id}>{workerName(w)}</option>)}</select></label>}
+            {crewEditor(j,!!actual)}
             {j.driver_employee_id&&driverEditor(j,worker,!!actual)}
-            <div className="stack"><strong>Töömehed objektil</strong><div className="day-worker-choices">{employees.filter(e=>e.active||team.includes(e.id)).map(e=><label className="day-worker-chip" key={e.id}><input type="checkbox" checked={team.includes(e.id)} disabled={e.id===j.driver_employee_id||!!actual} onChange={event=>updatePricing({team_ids:event.target.checked?[...team,e.id]:team.filter(id=>id!==e.id)})}/>{e.name}</label>)}</div>{data.jobs.length===1&&data.entries.length>0&&<button type="button" className="text-button" onClick={()=>updatePricing({team_ids:[...new Set([...team,...data.entries.map(e=>e.employee_id)])]})}>Kasuta päeva töömehi</button>}<small>Objekti meeskond ei muuda automaatselt palgatunde. Tööpäeva tunnid on eraldi Tunnid vaates.</small></div>
+            {focusJobId&&workers.filter(w=>w.id!==j.driver_employee_id&&team.includes(w.id)).map(w=><div key={w.id} className="quick-worker stack"><strong>{workerName(w)}</strong><TimeInputs prefix="Tööaja" optional={waiting} value={w.override?w:shared} onChange={value=>manualTime(w,value)}/></div>)}
             <label>Tööülesanne kasutajale<textarea rows={2} maxLength={2000} value={j.description} onChange={e=>updateJob(j.id,{description:e.target.value})}/></label>
             </>}
             {visible.pricing&&<>
