@@ -43,7 +43,7 @@ export function waitingJobForecast(job:any,employee:{hourly_rate_cents:number}|u
  let income:number|null=null
  const pricing=initialCustomerPricing(job,settings)
  try {income=planningPrice(pricing,job.planned_time??'',job.planned_end_time??'',job.description).price.total} catch {}
- if(wage)return {income,wage:wage.cents}
+ if(wage)return {income,wage:wage.cents,wageMinutes:wage.minutes}
  if(!p&&employee&&job.driver_employee_id){
    const work=appointmentMinutes(job.planned_time??'',job.planned_end_time??'')??estimateDuration(pricing,job.description)
    const before=pricing.driver_travel_before_minutes,after=pricing.driver_travel_after_minutes

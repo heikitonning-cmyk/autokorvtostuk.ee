@@ -4,6 +4,10 @@ import {euros} from './payroll.ts'
 import type {ActualWorkTime} from './actual-work-time.ts'
 
 export type ObjectEditSection='all'|'work'|'pricing'|'contact'|'times'
+/** Keep dated payroll corrections available; undated jobs may be edited only while open. */
+export function canEditJobTimes(job:{planned_date?:string|null;status?:string;continuation_root_id?:string|null},canEdit:boolean) {
+  return job.status!=='tuhistatud'&&!job.continuation_root_id&&(!!job.planned_date||canEdit)
+}
 export function editSection(query:unknown):ObjectEditSection|null {
   if(query==='1')return 'all'
   return query==='work'||query==='pricing'||query==='contact'||query==='times'?query:null

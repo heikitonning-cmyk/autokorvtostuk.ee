@@ -31,6 +31,21 @@ test('auditi leiud jäävad parandatuks',async t=>{
   assert.deepEqual(e,[{start_minute:540,end_minute:945}])
   assert.equal((await row(w.id)).planned_date,d)
  })
+ await t.test('ootel objekti kellad ja juhi esialgne aeg salvestuvad ilma palgakirjeta',async()=>{
+  const j=J({planned_time:'10:00',planned_end_time:'16:00',customer_pricing:P({lift_rate:4000,km:97,driver_travel_before_minutes:60,driver_travel_after_minutes:60})})
+  const worker={id:s.emp.driver,start_minute:540,end_minute:1020,break_minutes:0,next_day:false}
+  await q('select save_waiting_jobs($1,$2,$3,$4,null,$5)',[JSON.stringify([j]),'{"jobs":[]}',null,JSON.stringify([worker]),'Ootel'])
+  const saved=await row(j.id)
+  assert.equal(saved.planned_date,null)
+  assert.equal(saved.planned_time,'10:00:00');assert.equal(saved.planned_end_time,'16:00:00')
+  assert.equal(Number(saved.estimated_total),337)
+  assert.deepEqual(saved.driver_time_plan,{start_minute:540,end_minute:1020,break_minutes:0,next_day:false})
+  assert.equal((await q('select count(*)::int n from payroll_entries where job_id=$1',[j.id]))[0].n,0)
+  const before=await q('select count(*)::int n from payroll_entries')
+  await q('select save_waiting_jobs($1,$2,$3,$4,null,$5)',[JSON.stringify([{...j,planned_time:'11:00',planned_end_time:'17:00'}]),JSON.stringify({jobs:[{id:j.id,updated_at:saved.updated_at}]}),null,JSON.stringify([{...worker,start_minute:600,end_minute:1080}]),'Ootel'])
+  assert.deepEqual(await q('select count(*)::int n from payroll_entries'),before)
+  assert.equal((await row(j.id)).driver_time_plan.start_minute,600)
+ })
  await t.test('hinna muutmine ei muuda päeva palgakirjeid',async()=>{
   const d='2031-02-04',j=J();await day(d,[j])
   const before=await q('select id,start_minute,end_minute,wage_cents,updated_at from payroll_entries where work_date=$1',[d])
