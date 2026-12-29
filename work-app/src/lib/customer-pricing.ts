@@ -3,7 +3,9 @@ import { timeMinute } from './simple-dispatch.ts'
 import { billingMode,extraTotal,validateWorkflow,type BillingMode,type WorkRow } from './object-workflow.ts'
 
 /** Customer charges, in cents/minutes. Independent of employees' wage entries. */
+export type TeamTimePlan={start_minute:number;end_minute:number;break_minutes:number;next_day:boolean}
 export type CustomerPricing = {
+  team_time_plans?:Record<string,TeamTimePlan>
   non_billable?:boolean
   billing_mode?:BillingMode;work_rows?:WorkRow[];team_ids?:string[];appointment_confirmed?:boolean;other_cost_cents?:number;invoice_reference?:string;invoice_buyer?:string;invoice_cc?:string;contact_email?:string;estimate_minutes?:number|null;driver_travel_before_minutes?:number;driver_travel_after_minutes?:number
   version:1; lift_enabled:boolean; operator_work:boolean; helper_count:number

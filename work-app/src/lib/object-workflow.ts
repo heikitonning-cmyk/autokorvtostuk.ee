@@ -48,7 +48,7 @@ export function editableWorkRows(p:CustomerPricing,note=''):WorkRow[]{
   return items.map((item,i)=>({id:`import-${i+1}`,label:item.label,quantity:1,unit:'kmpl',rate:item.amount,kind:'base',approved:true}))
 }
 export function continuationPricing(p:CustomerPricing):CustomerPricing {
-  const next={...p,billed_minutes:null,operator_minutes:null,helper_minutes:null,estimate_minutes:null,driver_travel_before_minutes:undefined,driver_travel_after_minutes:undefined,appointment_confirmed:false,other_cost_cents:undefined}
+  const next={...p,team_time_plans:undefined,billed_minutes:null,operator_minutes:null,helper_minutes:null,estimate_minutes:null,driver_travel_before_minutes:undefined,driver_travel_after_minutes:undefined,appointment_confirmed:false,other_cost_cents:undefined}
   // One fixed agreement for the series. A continuation starts without a repeated price;
   // the manager can then add a separate agreed charge deliberately.
   if(billingMode(p)==='fixed')return withWorkRows(next,'fixed',[])
@@ -75,7 +75,7 @@ export function jobCostSummary(income:number|null,wage:number|null,other:number|
  return {cost,remainder:cost==null||income==null?null:income-cost}
 }
 export function duplicatePricing(p:CustomerPricing):CustomerPricing{
- const clean={...p,driver_travel_before_minutes:undefined,driver_travel_after_minutes:undefined,appointment_confirmed:false,team_ids:[],invoice_reference:undefined,invoice_buyer:undefined,invoice_cc:undefined,contact_email:undefined,other_cost_cents:undefined,billed_minutes:null,operator_minutes:null,helper_minutes:null,non_billable:false}
+ const clean={...p,driver_travel_before_minutes:undefined,driver_travel_after_minutes:undefined,appointment_confirmed:false,team_ids:[],team_time_plans:undefined,invoice_reference:undefined,invoice_buyer:undefined,invoice_cc:undefined,contact_email:undefined,other_cost_cents:undefined,billed_minutes:null,operator_minutes:null,helper_minutes:null,non_billable:false}
  return p.work_rows===undefined?clean:withWorkRows(clean,billingMode(p),p.work_rows.filter(r=>r.kind==='base').map(r=>({...r})))
 }
 export type ExtraRequest={id:string;job_id:string;label:string;quantity:number;unit:string;created_at?:string}
