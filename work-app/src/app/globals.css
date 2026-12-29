@@ -266,3 +266,6 @@ details summary{min-height:44px;display:flex;align-items:center}
 .quick-worker{border-top:1px solid var(--line);padding-top:10px}.quick-times .form-grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}.quick-times input[type=time]{font-size:18px;min-height:48px}
 .quick-times h2+.form-grid{margin-top:8px}.quick-times .form-grid+h2{margin-top:22px}
 .payroll-undated{border-top:1px solid var(--line);padding-top:12px}.payroll-undated a{color:inherit;text-decoration:none;min-height:44px}
+.driver-travel-presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.driver-travel-presets .button{min-height:44px;padding:8px 4px;font-size:13px}.driver-time-editor{border-top:1px solid var(--line);padding-top:12px}
+
+.driver-time-editor .row-between{flex-wrap:wrap;gap:8px}

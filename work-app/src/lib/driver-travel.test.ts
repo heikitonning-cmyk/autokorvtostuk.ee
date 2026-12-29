@@ -19,3 +19,13 @@ test('overnight and midnight arrival are represented correctly',()=>{
 test('missing times and unsupported day boundaries fail without guessing',()=>{
  for(const jobs of [[],[job('10:00','')],[job('10:00','10:00')],[job('00:30','02:00')],[job('01:00','00:30')]]) assert.throws(()=>driverDayWithTravel(jobs,'sten'))
 })
+
+test('juhi sõidupuhvrid lähtuvad päeva esimesest ja viimasest objektist, mitte vormi järjekorrast',async()=>{
+ const {driverDayFromPricing}=await import('./driver-travel.ts')
+ const first={...job('10:00','12:00'),customer_pricing:{driver_travel_before_minutes:60,driver_travel_after_minutes:60}}
+ const last={...job('14:00','16:00'),customer_pricing:{driver_travel_before_minutes:45,driver_travel_after_minutes:20}}
+ const next={...job('12:45','13:30'),customer_pricing:{driver_travel_before_minutes:120,driver_travel_after_minutes:120}}
+ assert.deepEqual(driverDayFromPricing([last,next,first],'sten'),{start:'09:00',end:'16:20',overnight:false})
+ assert.deepEqual(driverDayFromPricing([first,last,next],'sten'),{start:'09:00',end:'16:20',overnight:false})
+ assert.deepEqual(driverDayFromPricing([first],'sten'),{start:'09:00',end:'13:00',overnight:false})
+})
