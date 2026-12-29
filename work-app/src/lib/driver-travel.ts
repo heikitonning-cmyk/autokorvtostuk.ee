@@ -30,9 +30,13 @@ export function driverDayFromPricing(jobs:JobTime[],driverId:string) {
   const assigned=jobs.filter(j=>j.driver_employee_id===driverId)
   const minute=(v:string)=>Number(v.slice(0,2))*60+Number(v.slice(3,5))
   const end=(j:JobTime)=>minute(j.planned_end_time)+(minute(j.planned_end_time)<minute(j.planned_time)?1440:0)
-  const first=[...assigned].sort((a,b)=>minute(a.planned_time)-minute(b.planned_time))[0]
-  const last=[...assigned].sort((a,b)=>end(b)-end(a))[0]
-  return driverDayWithBuffers(assigned,driverId,first?.customer_pricing?.driver_travel_before_minutes??0,last?.customer_pricing?.driver_travel_after_minutes??0)
+  const before=(j:JobTime)=>j.customer_pricing?.driver_travel_before_minutes??0
+  const after=(j:JobTime)=>j.customer_pricing?.driver_travel_after_minutes??0
+  // When boundary times tie, take the longer tied buffer: one conservative
+  // planned span, independent of which object card is open. Manual times remain editable.
+  const first=[...assigned].sort((a,b)=>minute(a.planned_time)-minute(b.planned_time)||before(b)-before(a))[0]
+  const last=[...assigned].sort((a,b)=>end(b)-end(a)||after(b)-after(a))[0]
+  return driverDayWithBuffers(assigned,driverId,first?before(first):0,last?after(last):0)
 }
 
 /** Treat only untouched, unsaved placeholders as empty; never discard partial work. */

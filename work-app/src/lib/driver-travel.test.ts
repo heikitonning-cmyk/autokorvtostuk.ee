@@ -29,3 +29,17 @@ test('juhi sõidupuhvrid lähtuvad päeva esimesest ja viimasest objektist, mitt
  assert.deepEqual(driverDayFromPricing([first,last,next],'sten'),{start:'09:00',end:'16:20',overnight:false})
  assert.deepEqual(driverDayFromPricing([first],'sten'),{start:'09:00',end:'13:00',overnight:false})
 })
+
+test('equal earliest start uses the longest tied outward buffer regardless of selected object',async()=>{
+ const {driverDayFromPricing}=await import('./driver-travel.ts')
+ const a={...job('10:00','12:00'),customer_pricing:{driver_travel_before_minutes:60}}
+ const b={...job('10:00','16:00'),customer_pricing:{driver_travel_before_minutes:15,driver_travel_after_minutes:30}}
+ for(const jobs of [[a,b],[b,a]]) assert.deepEqual(driverDayFromPricing(jobs,'sten'),{start:'09:00',end:'16:30',overnight:false})
+})
+
+test('equal latest overnight end uses the longest tied return buffer regardless of selected object',async()=>{
+ const {driverDayFromPricing}=await import('./driver-travel.ts')
+ const a={...job('20:00','01:00'),customer_pricing:{driver_travel_before_minutes:45,driver_travel_after_minutes:10}}
+ const b={...job('22:00','01:00'),customer_pricing:{driver_travel_after_minutes:60}}
+ for(const jobs of [[a,b],[b,a]]) assert.deepEqual(driverDayFromPricing(jobs,'sten'),{start:'19:15',end:'02:00',overnight:true})
+})
