@@ -4,7 +4,7 @@ import { calculateTime, clock, type TimeEntry } from './payroll.ts'
 import { driverDayWithBuffers } from './driver-travel.ts'
 
 export type WorkDay = { id:string; work_date:string; start_minute:number; end_minute:number; break_minutes:number; next_day:boolean; revision:number }
-export type DayJob = PricingJob & { manager_notes?:{content:string}|null; actual_work_time?:ActualWorkTime|null; payer_name?:string|null; id:string; address:string|null; planned_date:string|null; planned_time:string|null; planned_end_time:string|null; contact_phone:string|null; description:string|null; driver_employee_id:string|null; site_id:string|null; updated_at:string; work_day_id?:string|null }
+export type DayJob = PricingJob & { manager_notes?:{content:string}|null; actual_work_time?:ActualWorkTime|null; payer_name?:string|null; id:string; customer_id?:string|null; address:string|null; planned_date:string|null; planned_time:string|null; planned_end_time:string|null; contact_phone:string|null; description:string|null; driver_employee_id:string|null; site_id:string|null; updated_at:string; work_day_id?:string|null }
 export type DayEntry = TimeEntry & { work_day_id:string|null; day_time_override:boolean; job_id:string|null }
 export type DayData = { date:string; day:WorkDay|null; jobs:DayJob[]; entries:DayEntry[] }
 export type TimeDraft = { start:string; end:string; pause:string; overnight:boolean }
@@ -43,6 +43,17 @@ export function initialWorkers(data:DayData):WorkerDraft[] {
 export function timePayload(draft:TimeDraft) {
   const t=calculateTime(draft.start,draft.end,draft.pause,draft.overnight)
   return {start_minute:t.startMinute,end_minute:t.endMinute,break_minutes:t.breakMinutes,next_day:draft.overnight}
+}
+/** An undated driver has no clock until the manager enters a time or the job has both clocks. */
+export function waitingDriverDraft(job:{driver_employee_id:string;planned_time:string;planned_end_time:string;customer_pricing?:{non_billable?:boolean;driver_travel_before_minutes?:number;driver_travel_after_minutes?:number}}):TimeDraft {
+  if(!job.planned_time||!job.planned_end_time||job.customer_pricing?.non_billable) return {start:'',end:'',pause:'0',overnight:false}
+  const time=driverDayWithBuffers([job],job.driver_employee_id,job.customer_pricing?.driver_travel_before_minutes??0,job.customer_pricing?.driver_travel_after_minutes??0)
+  return {...time,pause:'0'}
+}
+/** Empty clocks represent no tentative worker shift, not a default working day. */
+export function optionalWaitingTimePayload(draft:TimeDraft) {
+  if(!draft.start&&!draft.end&&!Number(draft.pause)&&!draft.overnight)return null
+  return timePayload(draft)
 }
 export function dayExpected(data:DayData) {
   const versions=(rows:{id:string;updated_at:string}[])=>rows.map(({id,updated_at})=>({id,updated_at}))

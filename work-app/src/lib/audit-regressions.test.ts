@@ -72,3 +72,32 @@ test('transport: kilomeetrid asendavad Tallinna sõiduaja, mitte ei lisandu',asy
  const legacy=calculatePrice({liftHours:3,driveHours:1,km:40,helperHours:0,adjustment:0,operatorDoesWork:false},s)
  assert.equal(legacy.drive,0);assert.equal(legacy.total,135+40)
 })
+
+test('ajad kaart on saadaval ka ootel objektil, kuid mitte lukustatud kuupäevata tööl',async()=>{
+ const {canEditJobTimes}=await import('./object-card.ts')
+ assert.equal(canEditJobTimes({planned_date:null,status:'kinnitatud'},true),true)
+ assert.equal(canEditJobTimes({planned_date:null,status:'kinnitatud'},false),false)
+ assert.equal(canEditJobTimes({planned_date:'2031-01-01',status:'tehtud'},false),true)
+ assert.equal(canEditJobTimes({planned_date:null,status:'tuhistatud'},true),false)
+})
+test('ootel juhi plaan ei oleta kellaaegu ja arvutab 1+1 h sõiduga ajad pärast objekti aja sisestamist',async()=>{
+ const {waitingDriverDraft,optionalWaitingTimePayload}=await import('./work-days.ts')
+ const job={driver_employee_id:'s',planned_time:'',planned_end_time:'',customer_pricing:P({driver_travel_before_minutes:60,driver_travel_after_minutes:60})}
+ const blank=waitingDriverDraft(job)
+ assert.equal(blank.start,'');assert.equal(blank.end,'')
+ assert.equal(optionalWaitingTimePayload(blank),null)
+ const draft=waitingDriverDraft({...job,planned_time:'10:00',planned_end_time:'16:00'})
+ assert.deepEqual(optionalWaitingTimePayload(draft),{start_minute:540,end_minute:1020,break_minutes:0,next_day:false})
+ assert.throws(()=>optionalWaitingTimePayload({...blank,start:'09:00'}))
+})
+test('kellaaegadega ootel töö palgaprognoos näitab ka tasustatud minuteid',async()=>{
+ const {employeeUndatedWage}=await import('./waiting-forecast.ts')
+ const job={id:'h',planned_date:null,status:'kinnitatud',driver_employee_id:'s',customer_pricing:P(),driver_time_plan:{start_minute:540,end_minute:1020,break_minutes:0,next_day:false}}
+ assert.deepEqual(employeeUndatedWage(job,{id:'s',hourly_rate_cents:1300},S),{cents:10400,minutes:480,partial:false})
+})
+test('tööliste koondprognoos sisaldab ootel töid täpselt üks kord; kuupäeva saanud töö enam ootel summasse ei lähe',async()=>{
+ const {undatedWageTotal}=await import('./waiting-forecast.ts')
+ const sten={id:'s',hourly_rate_cents:1300}
+ const horizon={id:'h',planned_date:null,status:'kinnitatud',driver_employee_id:'s',description:'Eeldatav tööaeg 6 tundi.',customer_pricing:P({driver_travel_before_minutes:60,driver_travel_after_minutes:60})}
+ assert.equal(undatedWageTotal([horizon,{...horizon,id:'dated',planned_date:'2031-02-11'},{...horizon,id:'cancelled',status:'tuhistatud'},{...horizon,id:'done',status:'tehtud'}],sten,S),10400)
+})
