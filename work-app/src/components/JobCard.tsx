@@ -24,7 +24,7 @@ export function JobCard({ job, href, sale, wage }: { job: any; href: string; sal
       <div className="plan-meta">
         {lift?driver?<span>Juht: {driver}</span>:isActiveJob(job)&&<span className="needs">Juht määramata</span>:<span>Tõstukita{driver?` · ${driver}`:''}</span>}
         {photoCount>0&&<span>{photoCount} {photoCount===1?'foto':'fotot'}</span>}
-        {job.actual_work_time&&<span>Tegelik aeg{job.actual_work_time.nextDay?', lõpp järgmisel päeval':''}</span>}
+        {job.actual_work_time?.nextDay&&<span>Lõpp järgmisel päeval</span>}
         {!job.planned_date&&job.waiting_reason&&<span>{job.waiting_reason}</span>}
         {job.status==='tuhistatud'&&<span>Tühistatud</span>}
         {free&&<span>Tühisõit, arvet ei esitata</span>}

@@ -154,3 +154,16 @@ test('the active user plan shows today and upcoming dates before old unfinished 
     ['2026-11-10', '2026-11-11', '2026-11-09', '2026-09-22'])
   assert.deepEqual(orderWorkPlanDates(dates, 'calendar', '2026-11-10'), dates)
 })
+
+test('manager workplan uses a concise upcoming-work tab without altering the other tabs', () => {
+  const source = readFileSync(new URL('../app/manager/page.tsx', import.meta.url), 'utf8')
+  assert.match(source, /href="\/manager"[^>]*>Eesootavad<\/Link>/)
+  assert.match(source, /href="\?view=history"[^>]*>Varasemad<\/Link>/)
+  assert.match(source, /href="\?view=all"[^>]*>Kõik<\/Link>/)
+})
+
+test('workplan card omits the redundant actual-time label while retaining overnight end information', () => {
+  const source = readFileSync(new URL('../components/JobCard.tsx', import.meta.url), 'utf8')
+  assert.doesNotMatch(source, /Tegelik aeg/)
+  assert.match(source, /actual_work_time\?\.nextDay&&<span>Lõpp järgmisel päeval<\/span>/)
+})

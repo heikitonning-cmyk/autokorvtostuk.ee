@@ -269,3 +269,13 @@ details summary{min-height:44px;display:flex;align-items:center}
 .driver-travel-presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.driver-travel-presets .button{min-height:44px;padding:8px 4px;font-size:13px}.driver-time-editor{border-top:1px solid var(--line);padding-top:12px}
 
 .driver-time-editor .row-between{flex-wrap:wrap;gap:8px}
+
+/* Manager's personal worker-card ordering; the card itself remains a link. */
+.worker-sort-card{position:relative;min-width:0}
+.worker-sort-card:hover{border-color:#98a2b3}
+.worker-sort-card .worker-card{display:flex;flex-direction:column;height:100%}
+.worker-sort-card .day-team-heading{padding-right:46px}
+.worker-sort-card .day-team-heading h2{min-width:0;overflow-wrap:anywhere}
+.worker-sort-handle{position:absolute;top:7px;right:7px;width:44px;height:44px;display:grid;place-items:center;border:0;border-radius:8px;background:transparent;color:var(--muted);touch-action:none;cursor:grab}
+.worker-sort-handle:active{cursor:grabbing}
+.worker-sort-handle:focus-visible{outline:3px solid #e7bd4b;outline-offset:1px}

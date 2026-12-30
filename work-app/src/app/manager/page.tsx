@@ -19,7 +19,7 @@ export default async function ManagerPage({searchParams}:{searchParams:Promise<R
   return <div className="page stack-lg"><div className="page-title-row"><h1>Tööplaan</h1><Link className="button primary" href="/manager/jobs/new">+ Lisa töö</Link></div>
     {query.deleted&&<p className="alert success">Töö kustutatud.</p>}
     <JobNotificationFeedback query={query}/>
-    <nav className="segmented" aria-label="Tööde valik"><Link href="/manager" className={view==='active'?'active':''}>Tänased ja tulevased</Link><Link href="?view=history" className={view==='history'?'active':''}>Varasemad</Link><Link href="?view=all" className={view==='all'?'active':''}>Kõik</Link></nav>
+    <nav className="segmented" aria-label="Tööde valik"><Link href="/manager" className={view==='active'?'active':''}>Eesootavad</Link><Link href="?view=history" className={view==='history'?'active':''}>Varasemad</Link><Link href="?view=all" className={view==='all'?'active':''}>Kõik</Link></nav>
     <div className="stack-lg">{dates.map(date=>{
       const grouped=visible.filter((j:any)=>j.planned_date===date)
       const dayJobs=date?jobs.filter((j:any)=>j.planned_date===date):[]
