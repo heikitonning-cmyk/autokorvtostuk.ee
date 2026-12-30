@@ -24,6 +24,7 @@ export default async function InvoicePage({params}:{params:Promise<{id:string}>}
     <div><h1>{job.address||job.object_name||'Arve'}</h1>
       <Link href={`/manager/jobs/${id}`}>{invoiceDate(job.planned_date)} · Ava töö</Link>
     </div>
+    <Link href={`/manager/jobs/${id}?show=photos#job-photos`} className="button secondary wide">Fotod ({job.job_photos?.length??0}) · Vaata ja saada tellijale →</Link>
     <InvoicePanel invoice={invoice} sheet={sheet} payer={payer==='Tellija määramata'?'':payer} job={job}/>
     {sheet&&<details className="detail-card"><summary>Saateleht ja arverida</summary>
       <div className="stack top-gap"><Link href={`/manager/jobs/${id}`}>Ava saateleht nr {sheet.sheet_number}</Link>

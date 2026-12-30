@@ -218,3 +218,16 @@ test('manager detail omits redundant confirmation and completion controls', () =
   const page = readFileSync(resolve(root, 'src/app/manager/jobs/[id]/page.tsx'), 'utf8')
   assert.doesNotMatch(page, /confirmJob|MarkJobCompleted|Kinnita töö|Märgi.*tehtuks/)
 })
+
+test('manager sees a direct photo action on the object and invoice, and the gallery is not hidden', () => {
+  const detail = readFileSync(resolve(root, 'src/app/manager/jobs/[id]/page.tsx'), 'utf8')
+  const invoice = readFileSync(resolve(root, 'src/app/manager/invoices/[id]/page.tsx'), 'utf8')
+  assert.match(detail, /<Link[^>]*href=\{`\$\{href\}\?show=photos#job-photos`\}[^>]*>Fotod \(\{job\.job_photos\?\.length\?\?0\}\)/)
+  assert.ok(detail.indexOf('Fotod ({job.job_photos?.length??0})') < detail.indexOf('<ObjectFinancialCard'), 'photo action before financial details')
+  assert.match(detail, /<section id="job-photos"[^>]*>[\s\S]*?<JobPhotos manager embedded jobId=\{id\}/)
+  assert.doesNotMatch(detail, /<details[^>]*open=\{query\.show==='photos'\}/)
+  assert.match(invoice, /href=\{`\/manager\/jobs\/\$\{id\}\?show=photos#job-photos`\}[^>]*>Fotod \(\{job\.job_photos\?\.length\?\?0\}\)/)
+  const gallery = readFileSync(resolve(root,'src/components/PhotoGallery.tsx'),'utf8')
+  assert.match(gallery,/Vali fotod tellijale saatmiseks/)
+  assert.match(gallery,/Kinnita ja saada/)
+})
